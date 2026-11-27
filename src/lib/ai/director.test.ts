@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildFallbackStoryboard,
+  choreographVideo,
+  validateCloudTokens,
+} from './director';
+import type { SceneGraph, TokenMetadata } from '../../types/scene';
+
+describe('director token validation & offline fallback', () => {
+  const metadata: TokenMetadata[] = [
+    { token: '{{PRODUCT_1}}', category: 'PRODUCT', charLen: 6 },
+    { token: '{{REVENUE_1}}', category: 'REVENUE', charLen: 9 },
+  ];
+
+  it('strips hallucinated {{...}} tokens not present in metadata', () => {
+    const graph: SceneGraph = {
+      version: 1,
+      title: '{{PRODUCT_1}} {{FAKE_99}}',
+      palette: 'obsidian-cyan',
+      aspectRatio: '16:9',
+      scenes: [
+        { id: '1', template: 'hook', kicker: 'INTRO', headline: '{{PRODUCT_1}}', body: 'By {{BOGUS_1}}', durationSec: 3, easing: 'expo.out' },
+        { id: '2', template: 'metric', kicker: 'STAT', headline: 'Growth', metricValue: '{{REVENUE_1}}', body: 'Solid', durationSec: 3, easing: 'expo.out' },
+        { id: '3', template: 'card', kicker: 'CARD', headline: 'Scale', body: 'Details', durationSec: 3, easing: 'expo.out' },
+        { id: '4', template: 'cta', kicker: 'CTA', headline: 'Go', body: 'Now', ctaLabel: 'Start', durationSec: 2.5, easing: 'expo.out' },
+      ],
+    };
+
+    const cleaned = validateCloudTokens(graph, metadata);
+    expect(cleaned.title).toBe('{{PRODUCT_1}} ');
+    expect(cleaned.scenes[0].body).toBe('By ');
+    expect(cleaned.scenes[1].metricValue).toBe('{{REVENUE_1}}');
+  });
+
+  it('returns deterministic 4-scene fallback when offlineMode=true', async () => {
+    const res = await choreographVideo({
+      anonymizedText: '{{PRODUCT_1}} reached {{REVENUE_1}}.',
+      metadata,
+      aspectRatio: '9:16',
+      offlineMode: true,
+    });
+    expect(res.inferenceSource).toBe('LOCAL_RULE');
+    expect(res.graph.scenes).toHaveLength(4);
+    expect(res.graph.aspectRatio).toBe('9:16');
+    expect(buildFallbackStoryboard('x', metadata, '16:9').scenes[0].headline).toBe('{{PRODUCT_1}}');
+  });
+
+  it('never slices mid-{{TOKEN}} in fallback storyboard summary', () => {
+    const longAnon =
+      'Project {{PRODUCT_1}} hits {{REVENUE_1}} in {{DATE_1}} with {{METRIC_1}} active teams across {{CLIENT_1}} and {{METRIC_2}} MoM growth.';
+    const fb = buildFallbackStoryboard(longAnon, metadata, '16:9');
+    expect(fb.scenes[0].body).not.toMatch(/\{\{[^}]*$/);
+  });
+});
