@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyScenePatch, parseRulePatch, runMicroEdit } from './microDirector';
+import { applyScenePatch, hasActionablePatch, parseRulePatch, runMicroEdit } from './microDirector';
 import type { SceneGraph } from '../../types/scene';
 
 const BASE_GRAPH: SceneGraph = {
@@ -16,17 +16,26 @@ const BASE_GRAPH: SceneGraph = {
 };
 
 describe('microDirector rule parser & patch application', () => {
-  it('parses scene duration & clamps bounds', () => {
+  it('parses scene duration, quoted headlines without palette false-positives, and flags no-ops', () => {
     const patch = parseRulePatch('Make Scene 2 faster', BASE_GRAPH);
     expect(patch.targetSceneIndex).toBe(1);
     expect(patch.durationSec).toBe(3.0);
+    expect(hasActionablePatch(patch)).toBe(true);
 
     const updated = applyScenePatch(BASE_GRAPH, patch);
     expect(updated.scenes[1].durationSec).toBe(3.0);
+
+    const copyPatch = parseRulePatch("Make Scene 2 headline 'Green Energy'", BASE_GRAPH);
+    expect(copyPatch.headline).toBe('Green Energy');
+    expect(copyPatch.palette).toBeUndefined();
+
+    const noop = parseRulePatch('Add a 3D dinosaur', BASE_GRAPH);
+    expect(hasActionablePatch(noop)).toBe(false);
   });
 
   it('switches global palette and scene easing offline', async () => {
     const res1 = await runMicroEdit('Switch to emerald dark', BASE_GRAPH);
+    expect(res1.changed).toBe(true);
     expect(res1.inferenceSource).toBe('LOCAL_RULE');
     expect(res1.graph.palette).toBe('emerald-dark');
 

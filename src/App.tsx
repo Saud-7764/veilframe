@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Shield } from 'lucide-react';
+import { Shield, Wifi, WifiOff } from 'lucide-react';
 import { ExportBar } from './components/ExportBar';
 import { MicroDirectorBar } from './components/MicroDirectorBar';
 import { PrivacyPanel, SAMPLE_CONFIDENTIAL_MEMO } from './components/PrivacyPanel';
@@ -62,7 +62,7 @@ const INITIAL_GRAPH: SceneGraph = {
       template: 'cta',
       kicker: 'BROWSER WEBCODECS',
       headline: 'Export Ready in Seconds',
-      body: 'Load the sample memo on the left to test the full hybrid pipeline.',
+      body: 'Scan your notes on the left, generate scenes, then export MP4.',
       ctaLabel: 'Export MP4 Locally',
       durationSec: 2.5,
       easing: 'back.out(1.4)',
@@ -86,7 +86,7 @@ export function App() {
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
   const [cloudGraph, setCloudGraph] = useState<SceneGraph>(INITIAL_GRAPH);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
-  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(!isCloudConfigured);
   const [nanoStatus, setNanoStatus] = useState<
     'available' | 'downloadable' | 'downloading' | 'unavailable'
   >('unavailable');
@@ -97,9 +97,12 @@ export function App() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('');
+  const [editFeedback, setEditFeedback] = useState('');
+  const [errorBanner, setErrorBanner] = useState('');
   const [telemetry, setTelemetry] = useState<TelemetryEvent[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
+  const isBusy = isRedacting || isGenerating || isEditing || isExporting;
 
   useEffect(() => {
     detectNanoAvailability().then(setNanoStatus);
@@ -107,9 +110,9 @@ export function App() {
 
   const displayGraph = useMemo<SceneGraph>(() => {
     const withAspect = { ...cloudGraph, aspectRatio };
-    if (!redaction) return withAspect;
+    if (!redaction || redaction.rawText !== rawText) return withAspect;
     return rehydrateSceneGraph(withAspect, redaction.entries);
-  }, [cloudGraph, aspectRatio, redaction]);
+  }, [cloudGraph, aspectRatio, redaction, rawText]);
 
   const pushTelemetry = (ev: Omit<TelemetryEvent, 'id' | 'timestamp' | 'rawSecretBytesUploaded'>) => {
     setTelemetry((prev) => [
@@ -123,8 +126,16 @@ export function App() {
     ]);
   };
 
+  const handleRawTextChange = (nextText: string) => {
+    setRawText(nextText);
+    if (redaction && redaction.rawText !== nextText) {
+      setRedaction(null);
+    }
+  };
+
   const handleRedact = async () => {
     setIsRedacting(true);
+    setErrorBanner('');
     try {
       const res = await redactLocally(rawText);
       setRedaction(res);
@@ -134,20 +145,22 @@ export function App() {
         latencyMs: res.latencyMs,
         detail: `Masked ${res.metadata.length} secrets`,
       });
+    } catch (err) {
+      setErrorBanner(`Redaction failed: ${(err as Error).message}`);
     } finally {
       setIsRedacting(false);
     }
   };
 
   const handleToggleEntry = (id: string) => {
-    if (!redaction) return;
+    if (!redaction || redaction.rawText !== rawText) return;
     const nextEntries = redaction.entries.map((e) =>
       e.id === id ? { ...e, enabled: !e.enabled } : e
     );
     saveVaultEntries(nextEntries);
     setRedaction(
       rebuildRedactionFromEntries(
-        redaction.rawText,
+        rawText,
         nextEntries,
         redaction.inferenceSource,
         redaction.latencyMs
@@ -156,8 +169,9 @@ export function App() {
   };
 
   const handleGenerate = async () => {
-    if (!redaction) return;
+    if (!redaction || redaction.rawText !== rawText) return;
     setIsGenerating(true);
+    setErrorBanner('');
     try {
       const res = await choreographVideo({
         anonymizedText: redaction.anonymizedText,
@@ -172,6 +186,8 @@ export function App() {
         latencyMs: res.latencyMs,
         detail: res.cached ? 'Cached anonymized storyboard' : 'Generated 4-scene layout',
       });
+    } catch (err) {
+      setErrorBanner(`Storyboard generation failed: ${(err as Error).message}`);
     } finally {
       setIsGenerating(false);
     }
@@ -179,8 +195,16 @@ export function App() {
 
   const handleMicroEdit = async (instruction: string) => {
     setIsEditing(true);
+    setEditFeedback('');
+    setErrorBanner('');
     try {
       const res = await runMicroEdit(instruction, cloudGraph);
+      if (!res.changed) {
+        setEditFeedback(
+          'No matching edit found — try duration ("Scene 2 faster"), palette ("emerald dark"), easing ("bouncy"), or headline ("Scene 1 headline \\"Title\\"").'
+        );
+        return;
+      }
       setCloudGraph(res.graph);
       pushTelemetry({
         step: 'micro-edit',
@@ -188,6 +212,8 @@ export function App() {
         latencyMs: res.latencyMs,
         detail: instruction,
       });
+    } catch (err) {
+      setErrorBanner(`Micro-edit failed: ${(err as Error).message}`);
     } finally {
       setIsEditing(false);
     }
@@ -199,6 +225,7 @@ export function App() {
     setIsExporting(true);
     setExportProgress(0);
     setExportStatus('Rendering deterministic frames...');
+    setErrorBanner('');
 
     try {
       const res = await exportSceneGraphToVideo({
@@ -230,9 +257,9 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-slate-300/60 dark:border-slate-800 bg-[var(--vf-surface)] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-slate-300/70 dark:border-slate-800 bg-[var(--vf-surface)] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Shield className="h-5 w-5 text-cyan-500" aria-hidden="true" />
+          <Shield className="h-5 w-5 text-sky-600 dark:text-cyan-400" aria-hidden="true" />
           <div>
             <h1 className="text-base font-bold leading-tight">VeilFrame</h1>
             <p className="text-[11px] text-[var(--vf-muted)]">
@@ -240,43 +267,76 @@ export function App() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-[11px] font-mono">
-          <span className="rounded-full border border-slate-300/60 dark:border-slate-700 px-2.5 py-0.5">
-            Cloud: {isCloudConfigured ? 'Firebase AI Ready' : 'Local Fallback (No .env)'}
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+          <span className="rounded-full border border-slate-300 dark:border-slate-700 px-2.5 py-0.5">
+            {isCloudConfigured
+              ? offlineMode
+                ? 'Cloud: Paused (Offline Mode)'
+                : 'Cloud: Firebase AI Ready'
+              : 'Cloud: Offline Fallback'}
           </span>
+          <button
+            type="button"
+            aria-pressed={offlineMode}
+            disabled={isBusy}
+            onClick={() => setOfflineMode((o) => !o)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-50 ${
+              offlineMode
+                ? 'border-amber-600 bg-amber-500/15 text-amber-900 dark:border-amber-400 dark:text-amber-200'
+                : 'border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {offlineMode ? (
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {offlineMode ? 'Offline Mode: ON' : 'Online (Hybrid)'}
+          </button>
         </div>
       </header>
 
+      {errorBanner && (
+        <div
+          role="alert"
+          className="mx-auto mt-3 w-full max-w-7xl px-4 text-xs font-medium text-rose-800 dark:text-rose-200"
+        >
+          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2">
+            {errorBanner}
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto w-full max-w-7xl flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
-        <div className="lg:col-span-5 flex flex-col gap-4">
+        <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col gap-4">
           <PrivacyPanel
             rawText={rawText}
-            onRawTextChange={setRawText}
+            onRawTextChange={handleRawTextChange}
             redaction={redaction}
             nanoStatus={nanoStatus}
             isRedacting={isRedacting}
             isGenerating={isGenerating}
-            isExporting={isExporting}
+            isBusy={isBusy}
             onRedact={handleRedact}
             onToggleEntry={handleToggleEntry}
             onGenerate={handleGenerate}
           />
           <MicroDirectorBar
-            offlineMode={offlineMode}
-            onToggleOffline={() => setOfflineMode((o) => !o)}
             isEditing={isEditing}
-            isExporting={isExporting}
+            isBusy={isBusy}
+            editFeedback={editFeedback}
             onApplyEdit={handleMicroEdit}
             telemetry={telemetry}
           />
         </div>
 
-        <div className="lg:col-span-7 flex flex-col gap-4">
+        <div className="order-1 lg:order-2 lg:col-span-7 flex flex-col gap-4">
           <StagePreview graph={displayGraph} />
           <ExportBar
             aspectRatio={aspectRatio}
             onAspectRatioChange={setAspectRatio}
             isExporting={isExporting}
+            isBusy={isBusy}
             exportProgress={exportProgress}
             exportStatus={exportStatus}
             onExportMp4={handleExportMp4}

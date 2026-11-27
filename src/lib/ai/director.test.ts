@@ -27,8 +27,8 @@ describe('director token validation & offline fallback', () => {
     };
 
     const cleaned = validateCloudTokens(graph, metadata);
-    expect(cleaned.title).toBe('{{PRODUCT_1}} ');
-    expect(cleaned.scenes[0].body).toBe('By ');
+    expect(cleaned.title).toBe('{{PRODUCT_1}}');
+    expect(cleaned.scenes[0].body).toBe('By');
     expect(cleaned.scenes[1].metricValue).toBe('{{REVENUE_1}}');
   });
 

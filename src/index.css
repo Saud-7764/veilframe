@@ -5,13 +5,13 @@
   --vf-bg-dark: #090b10;
   --vf-surface-light: #ffffff;
   --vf-surface-dark: #121621;
-  --vf-border-light: #e2e8f0;
+  --vf-border-light: #cbd5e1;
   --vf-border-dark: #1f2637;
   --vf-text-light: #0f172a;
   --vf-text-dark: #f1f5f9;
   --vf-muted-light: #475569;
   --vf-muted-dark: #94a3b8;
-  --vf-accent-light: #0284c7;
+  --vf-accent-light: #0369a1;
   --vf-accent-dark: #22d3ee;
 
   --vf-bg: var(--vf-bg-light);
@@ -64,7 +64,15 @@ body {
 
 .stage-container {
   content-visibility: auto;
-  contain-intrinsic-size: auto none auto 405px;
+  contain-intrinsic-size: auto 405px;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--vf-accent);
+  outline-offset: 2px;
 }
 
 progress.vf-progress {
@@ -94,12 +102,7 @@ progress.vf-progress::-moz-progress-bar {
 
 [role="toolbar"] button[aria-pressed="true"] {
   background-color: var(--vf-accent);
-  color: #041218;
+  color: light-dark(#ffffff, #041218);
   outline: 2px solid var(--vf-accent);
   outline-offset: 1px;
-}
-
-[role="toolbar"] button:focus-visible {
-  outline: 2px solid var(--vf-accent);
-  outline-offset: 2px;
 }

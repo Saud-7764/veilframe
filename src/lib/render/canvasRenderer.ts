@@ -18,27 +18,27 @@ export function fitText(
   weight: '400' | '600' | '700' | '800' = '700'
 ): FitTextResult {
   const clean = text.trim();
+  const safeMaxLines = Math.max(1, maxLines);
   if (!clean) return { fontSize: startPx, lines: [] };
 
-  let fontSize = startPx;
-  while (fontSize >= minPx) {
+  let fontSize = Math.max(minPx, startPx);
+  while (true) {
     ctx.font = `${weight} ${fontSize}px ${FONT_STACK}`;
     const lines = wrapWords(ctx, clean, maxWidth);
-    if (lines.length <= maxLines || fontSize === minPx) {
-      if (lines.length > maxLines) {
-        const clamped = lines.slice(0, maxLines);
-        let last = clamped[maxLines - 1];
+    if (lines.length <= safeMaxLines || fontSize <= minPx) {
+      if (lines.length > safeMaxLines) {
+        const clamped = lines.slice(0, safeMaxLines);
+        let last = clamped[safeMaxLines - 1];
         while (last.length > 1 && ctx.measureText(`${last}...`).width > maxWidth) {
           last = last.slice(0, -1);
         }
-        clamped[maxLines - 1] = `${last.trimEnd()}...`;
+        clamped[safeMaxLines - 1] = `${last.trimEnd()}...`;
         return { fontSize, lines: clamped };
       }
       return { fontSize, lines };
     }
-    fontSize -= 2;
+    fontSize = Math.max(minPx, fontSize - 2);
   }
-  return { fontSize: minPx, lines: [clean] };
 }
 
 function wrapWords(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -72,6 +72,29 @@ function wrapWords(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
 function drawLines(
   ctx: CanvasRenderingContext2D,
   lines: string[],
@@ -100,7 +123,6 @@ function drawBackground(
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle ambient glow
   const glowRadius = Math.max(width, height) * (0.48 + pulse * 0.06);
   const grad = ctx.createRadialGradient(
     width * 0.82,
@@ -115,7 +137,6 @@ function drawBackground(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle geometric grid
   ctx.strokeStyle = palette.gridStroke;
   ctx.lineWidth = 1;
   const step = Math.round(Math.min(width, height) / 10);
@@ -131,8 +152,9 @@ function drawBackground(
   ctx.stroke();
 }
 
-function formatAnimatedMetric(raw: string, progress: number): string {
-  const m = raw.match(/^(.*?)(\d+(?:[.,]\d+)?)(.*)$/);
+export function formatAnimatedMetric(raw: string, progress: number): string {
+  if (/\{\{[^}]*\}\}/.test(raw)) return raw;
+  const m = raw.match(/^(.*?)(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:[.,]\d+)?)(.*)$/);
   if (!m) return raw;
   const prefix = m[1];
   const numStr = m[2];
@@ -160,7 +182,6 @@ function drawSceneContent(
 ) {
   const isVertical = height > width;
   const padX = Math.round(width * 0.08);
-  const padY = Math.round(height * 0.1);
   const contentW = width - padX * 2;
   const scaleFactor = isVertical ? width / 1080 : width / 1280;
 
@@ -172,33 +193,54 @@ function drawSceneContent(
   ctx.scale(state.scale, state.scale);
   ctx.translate(-cx, -cy);
 
-  // Kicker pill
-  const kickerPx = Math.round(18 * scaleFactor);
-  ctx.font = `700 ${kickerPx}px ${FONT_STACK}`;
-  ctx.fillStyle = palette.accent;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  const kickerY = scene.template === 'card' ? padY + Math.round(28 * scaleFactor) : padY + Math.round(height * 0.08);
-  const kickerX = scene.template === 'card' ? padX + Math.round(36 * scaleFactor) : padX;
+  const isCentered = scene.template === 'hook' || scene.template === 'cta';
+  const align: CanvasTextAlign = isCentered ? 'center' : 'left';
+  const anchorX = isCentered
+    ? cx
+    : scene.template === 'card'
+      ? padX + Math.round(44 * scaleFactor)
+      : padX;
+  const textMaxW =
+    scene.template === 'card' ? contentW - Math.round(88 * scaleFactor) : contentW;
+
+  // Vertical centering offset so 9:16 and 16:9 feel balanced
+  const baseTop = Math.round(height * (isVertical ? 0.28 : 0.2));
 
   if (scene.template === 'card') {
-    const cardY = padY;
-    const cardH = height - padY * 2;
+    const cardY = Math.round(height * (isVertical ? 0.22 : 0.14));
+    const cardH = Math.round(height * (isVertical ? 0.56 : 0.72));
     ctx.fillStyle = palette.surface;
-    ctx.beginPath();
-    ctx.roundRect(padX, cardY, contentW, cardH, Math.round(24 * scaleFactor));
+    roundedRectPath(ctx, padX, cardY, contentW, cardH, Math.round(24 * scaleFactor));
     ctx.fill();
     ctx.strokeStyle = palette.accent;
-    ctx.lineWidth = Math.max(2, Math.round(2 * scaleFactor));
+    ctx.lineWidth = Math.max(2, Math.round(2.5 * scaleFactor));
     ctx.stroke();
   }
 
+  let cursorY = baseTop;
+
+  // Kicker fitted within textMaxW
+  const kickerFit = fitText(
+    ctx,
+    scene.kicker.toUpperCase(),
+    textMaxW,
+    1,
+    Math.round(18 * scaleFactor),
+    Math.round(12 * scaleFactor),
+    '700'
+  );
   ctx.fillStyle = palette.accent;
-  ctx.fillText(scene.kicker.toUpperCase(), kickerX, kickerY);
+  cursorY = drawLines(
+    ctx,
+    kickerFit.lines,
+    anchorX,
+    cursorY,
+    Math.round(kickerFit.fontSize * 1.4),
+    align
+  );
+  cursorY += Math.round(14 * scaleFactor);
 
-  let cursorY = kickerY + Math.round(42 * scaleFactor);
-  const textMaxW = scene.template === 'card' ? contentW - Math.round(72 * scaleFactor) : contentW;
-
+  // Metric template callout + metricLabel
   if (scene.template === 'metric' && scene.metricValue) {
     const animatedMetric = formatAnimatedMetric(scene.metricValue, state.metricProgress);
     const metricFit = fitText(
@@ -206,56 +248,120 @@ function drawSceneContent(
       animatedMetric,
       textMaxW,
       1,
-      Math.round((isVertical ? 116 : 108) * scaleFactor),
-      Math.round(44 * scaleFactor),
+      Math.round((isVertical ? 112 : 104) * scaleFactor),
+      Math.round(40 * scaleFactor),
       '800'
     );
     ctx.fillStyle = palette.accent;
-    cursorY = drawLines(ctx, metricFit.lines, kickerX, cursorY, Math.round(metricFit.fontSize * 1.12));
-    cursorY += Math.round(12 * scaleFactor);
+    cursorY = drawLines(
+      ctx,
+      metricFit.lines,
+      anchorX,
+      cursorY,
+      Math.round(metricFit.fontSize * 1.08),
+      align
+    );
+
+    if (scene.metricLabel) {
+      const labelFit = fitText(
+        ctx,
+        scene.metricLabel,
+        textMaxW,
+        1,
+        Math.round(22 * scaleFactor),
+        Math.round(14 * scaleFactor),
+        '600'
+      );
+      ctx.fillStyle = palette.textMuted;
+      cursorY = drawLines(
+        ctx,
+        labelFit.lines,
+        anchorX,
+        cursorY + Math.round(4 * scaleFactor),
+        Math.round(labelFit.fontSize * 1.3),
+        align
+      );
+    }
+    cursorY += Math.round(16 * scaleFactor);
   }
 
-  const headStart = Math.round((scene.template === 'hook' ? 68 : 54) * scaleFactor);
+  // Headline
+  const headStart = Math.round((scene.template === 'hook' ? 70 : 52) * scaleFactor);
   const headFit = fitText(
     ctx,
     scene.headline,
     textMaxW,
     isVertical ? 4 : 3,
     headStart,
-    Math.round(26 * scaleFactor),
+    Math.round(24 * scaleFactor),
     '800'
   );
   ctx.fillStyle = palette.textPrimary;
-  cursorY = drawLines(ctx, headFit.lines, kickerX, cursorY, Math.round(headFit.fontSize * 1.15));
-  cursorY += Math.round(18 * scaleFactor);
+  cursorY = drawLines(
+    ctx,
+    headFit.lines,
+    anchorX,
+    cursorY,
+    Math.round(headFit.fontSize * 1.15),
+    align
+  );
+  cursorY += Math.round(16 * scaleFactor);
 
+  // Body
   const bodyFit = fitText(
     ctx,
     scene.body,
     textMaxW,
     isVertical ? 5 : 3,
-    Math.round(28 * scaleFactor),
-    Math.round(16 * scaleFactor),
+    Math.round(26 * scaleFactor),
+    Math.round(15 * scaleFactor),
     '400'
   );
   ctx.fillStyle = palette.textMuted;
-  cursorY = drawLines(ctx, bodyFit.lines, kickerX, cursorY, Math.round(bodyFit.fontSize * 1.35));
+  cursorY = drawLines(
+    ctx,
+    bodyFit.lines,
+    anchorX,
+    cursorY,
+    Math.round(bodyFit.fontSize * 1.35),
+    align
+  );
 
+  // Accent bar for hook
+  if (scene.template === 'hook') {
+    const barW = Math.round(120 * scaleFactor);
+    const barH = Math.max(4, Math.round(5 * scaleFactor));
+    ctx.fillStyle = palette.accent;
+    roundedRectPath(ctx, cx - barW / 2, cursorY + Math.round(20 * scaleFactor), barW, barH, 3);
+    ctx.fill();
+  }
+
+  // CTA button fitted via fitText
   if (scene.template === 'cta' && scene.ctaLabel) {
     cursorY += Math.round(28 * scaleFactor);
-    const btnFontPx = Math.round(24 * scaleFactor);
-    ctx.font = `700 ${btnFontPx}px ${FONT_STACK}`;
-    const textW = ctx.measureText(scene.ctaLabel).width;
+    const ctaFit = fitText(
+      ctx,
+      scene.ctaLabel,
+      textMaxW - Math.round(48 * scaleFactor),
+      1,
+      Math.round(22 * scaleFactor),
+      Math.round(14 * scaleFactor),
+      '700'
+    );
+    ctx.font = `700 ${ctaFit.fontSize}px ${FONT_STACK}`;
+    const label = ctaFit.lines[0] ?? scene.ctaLabel;
+    const textW = ctx.measureText(label).width;
     const btnW = Math.min(textMaxW, textW + Math.round(56 * scaleFactor));
-    const btnH = Math.round(58 * scaleFactor);
+    const btnH = Math.round(54 * scaleFactor);
+    const btnX = cx - btnW / 2;
+
     ctx.fillStyle = palette.accent;
-    ctx.beginPath();
-    ctx.roundRect(kickerX, cursorY, btnW, btnH, Math.round(14 * scaleFactor));
+    roundedRectPath(ctx, btnX, cursorY, btnW, btnH, Math.round(14 * scaleFactor));
     ctx.fill();
     ctx.fillStyle = palette.bg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(scene.ctaLabel, kickerX + btnW / 2, cursorY + btnH / 2, btnW - 24);
+    ctx.fillText(label, cx, cursorY + btnH / 2);
   }
 
   ctx.restore();
@@ -273,7 +379,6 @@ export function renderSceneAtTime(
   const scene = graph.scenes[state.sceneIndex] ?? graph.scenes[0];
   drawSceneContent(ctx, scene, state, palette, width, height);
 
-  // Subtle bottom progress bar
   const barH = Math.max(4, Math.round(height * 0.006));
   const sceneRatio = (state.sceneIndex + state.localProgress) / graph.scenes.length;
   ctx.fillStyle = palette.gridStroke;

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline, createInitialRenderState, getTotalDuration } from './timelineEngine';
+import {
+  evaluateRenderState,
+  getSceneWindows,
+  getTotalDuration,
+} from './timelineEngine';
+import { formatAnimatedMetric } from './canvasRenderer';
 import { buildHyperframesHtml, escapeHtml } from '../export/hyperframesHtml';
 import type { SceneGraph } from '../../types/scene';
 
@@ -16,20 +21,28 @@ const GRAPH: SceneGraph = {
   ],
 };
 
-describe('timelineEngine & hyperframesHtml', () => {
-  it('seeks deterministically across scenes', () => {
-    const state = createInitialRenderState();
-    const tl = buildTimeline(GRAPH, state);
+describe('timelineEngine, canvasRenderer & hyperframesHtml', () => {
+  it('evaluates t = 0 with visible opacity and seeks deterministically across scenes', () => {
     expect(getTotalDuration(GRAPH)).toBe(8.0);
+    expect(getSceneWindows(GRAPH)[1].start).toBe(2.0);
 
-    tl.seek(0.8, false);
-    expect(state.sceneIndex).toBe(0);
-    expect(state.opacity).toBe(1);
+    const s0 = evaluateRenderState(GRAPH, 0);
+    expect(s0.sceneIndex).toBe(0);
+    expect(s0.opacity).toBe(1);
 
-    tl.seek(3.0, false);
-    expect(state.sceneIndex).toBe(1);
-    expect(state.metricProgress).toBe(1);
-    tl.kill();
+    const s1 = evaluateRenderState(GRAPH, 3.0);
+    expect(s1.sceneIndex).toBe(1);
+    expect(s1.metricProgress).toBe(1);
+
+    // Backward seek remains order-independent
+    const back = evaluateRenderState(GRAPH, 0.8);
+    expect(back.sceneIndex).toBe(0);
+    expect(back.opacity).toBe(1);
+  });
+
+  it('formats multi-comma metrics and skips un-rehydrated tokens', () => {
+    expect(formatAnimatedMetric('$1,250,000', 0.5)).toBe('$625,000');
+    expect(formatAnimatedMetric('{{REVENUE_1}}', 0)).toBe('{{REVENUE_1}}');
   });
 
   it('escapes HTML entities in standalone HyperFrames export', () => {

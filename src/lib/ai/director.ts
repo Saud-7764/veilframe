@@ -1,6 +1,9 @@
 import { getGenerativeModel, InferenceMode, Schema } from 'firebase/ai';
 import {
+  EASING_IDS,
+  PALETTE_IDS,
   SceneGraphSchema,
+  TEMPLATE_IDS,
   type AspectRatio,
   type SceneGraph,
   type SceneNode,
@@ -8,7 +11,10 @@ import {
 } from '../../types/scene';
 import { getAiClient, isCloudConfigured } from '../firebase';
 
-const storyboardCache = new Map<string, SceneGraph>();
+const storyboardCache = new Map<
+  string,
+  { graph: SceneGraph; inferenceSource: 'IN_CLOUD' | 'ON_DEVICE' | 'LOCAL_RULE' }
+>();
 
 function fnv1aHex(str: string): string {
   let hash = 0x811c9dc5;
@@ -19,62 +25,7 @@ function fnv1aHex(str: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-const sceneNodeFirebaseSchema = Schema.object({
-  properties: {
-    id: Schema.string(),
-    template: Schema.enumString({ enum: ['hook', 'metric', 'card', 'cta'] }),
-    kicker: Schema.string(),
-    headline: Schema.string(),
-    body: Schema.string(),
-    metricValue: Schema.string(),
-    metricLabel: Schema.string(),
-    ctaLabel: Schema.string(),
-    durationSec: Schema.number(),
-    easing: Schema.enumString({
-      enum: ['power2.out', 'power3.inOut', 'back.out(1.4)', 'expo.out'],
-    }),
-  },
-  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel'],
-});
-
-const sceneGraphFirebaseSchema = Schema.object({
-  properties: {
-    version: Schema.number(),
-    title: Schema.string(),
-    palette: Schema.enumString({
-      enum: ['obsidian-cyan', 'emerald-dark', 'solar-amber', 'clean-light'],
-    }),
-    aspectRatio: Schema.enumString({ enum: ['16:9', '9:16'] }),
-    scenes: Schema.array({ items: sceneNodeFirebaseSchema }),
-  },
-});
-
-export function validateCloudTokens(
-  graph: SceneGraph,
-  allowedMetadata: TokenMetadata[]
-): SceneGraph {
-  const allowed = new Set(allowedMetadata.map((m) => m.token));
-  const stripUnknown = (text: string) =>
-    text.replace(/\{\{[A-Z]+_\d+\}\}/g, (tok) => (allowed.has(tok) ? tok : ''));
-  const stripOpt = (text?: string) => (text !== undefined ? stripUnknown(text) : undefined);
-
-  return {
-    ...graph,
-    title: stripUnknown(graph.title),
-    scenes: graph.scenes.map((s) => ({
-      ...s,
-      kicker: stripUnknown(s.kicker).slice(0, 32),
-      headline: stripUnknown(s.headline).slice(0, 80),
-      body: stripUnknown(s.body).slice(0, 140),
-      metricValue: stripOpt(s.metricValue)?.slice(0, 32),
-      metricLabel: stripOpt(s.metricLabel)?.slice(0, 48),
-      ctaLabel: stripOpt(s.ctaLabel)?.slice(0, 28),
-      durationSec: Math.min(8.0, Math.max(1.5, s.durationSec)),
-    })) as SceneGraph['scenes'],
-  };
-}
-
-function safeTokenSlice(text: string, maxLen: number): string {
+export function safeTokenSlice(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
   let cut = clean.slice(0, maxLen);
@@ -84,6 +35,81 @@ function safeTokenSlice(text: string, maxLen: number): string {
     cut = cut.slice(0, lastOpen).trimEnd();
   }
   return cut;
+}
+
+const sceneNodeFirebaseSchema = Schema.object({
+  properties: {
+    id: Schema.string(),
+    template: Schema.enumString({ enum: [...TEMPLATE_IDS] }),
+    kicker: Schema.string(),
+    headline: Schema.string(),
+    body: Schema.string(),
+    metricValue: Schema.string(),
+    metricLabel: Schema.string(),
+    ctaLabel: Schema.string(),
+    durationSec: Schema.number(),
+    easing: Schema.enumString({ enum: [...EASING_IDS] }),
+  },
+  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel'],
+});
+
+const sceneGraphFirebaseSchema = Schema.object({
+  properties: {
+    version: Schema.number(),
+    title: Schema.string(),
+    palette: Schema.enumString({ enum: [...PALETTE_IDS] }),
+    aspectRatio: Schema.enumString({ enum: ['16:9', '9:16'] }),
+    scenes: Schema.array({ items: sceneNodeFirebaseSchema, minItems: 4, maxItems: 4 }),
+  },
+});
+
+function normalizeRawGraph(
+  raw: unknown,
+  aspectRatio: AspectRatio,
+  allowedMetadata: TokenMetadata[]
+): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+  const allowed = new Set(allowedMetadata.map((m) => m.token));
+  const cleanStr = (val: unknown, max: number, fallback = '') => {
+    const s = typeof val === 'string' ? val : fallback;
+    const stripped = s.replace(/\{\{[A-Z]+_\d+\}\}/g, (tok) => (allowed.has(tok) ? tok : ''));
+    return safeTokenSlice(stripped, max);
+  };
+
+  const rawScenes = Array.isArray(obj.scenes) ? obj.scenes.slice(0, 4) : [];
+  const scenes = rawScenes.map((item, idx) => {
+    const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const dur = typeof s.durationSec === 'number' && Number.isFinite(s.durationSec) ? s.durationSec : 3.0;
+    return {
+      ...s,
+      id: typeof s.id === 'string' && s.id ? s.id : `scene-${idx + 1}`,
+      kicker: cleanStr(s.kicker, 32, 'HIGHLIGHT'),
+      headline: cleanStr(s.headline, 80, 'Key Update'),
+      body: cleanStr(s.body, 140, ''),
+      metricValue: s.metricValue !== undefined ? cleanStr(s.metricValue, 32) : undefined,
+      metricLabel: s.metricLabel !== undefined ? cleanStr(s.metricLabel, 48) : undefined,
+      ctaLabel: s.ctaLabel !== undefined ? cleanStr(s.ctaLabel, 28) : undefined,
+      durationSec: Math.min(8.0, Math.max(1.5, dur)),
+    };
+  });
+
+  return {
+    ...obj,
+    version: 1,
+    title: cleanStr(obj.title, 80, 'VeilFrame Briefing') || 'VeilFrame Briefing',
+    aspectRatio,
+    scenes,
+  };
+}
+
+export function validateCloudTokens(
+  graph: SceneGraph,
+  allowedMetadata: TokenMetadata[]
+): SceneGraph {
+  const normalized = normalizeRawGraph(graph, graph.aspectRatio, allowedMetadata);
+  const parsed = SceneGraphSchema.safeParse(normalized);
+  return parsed.success ? parsed.data : graph;
 }
 
 export function buildFallbackStoryboard(
@@ -97,12 +123,22 @@ export function buildFallbackStoryboard(
     metadata.filter((m) => cats.includes(m.category))[1]?.token;
 
   const productTok = findTok(['PRODUCT', 'CLIENT']) ?? 'Launch Briefing';
+  const clientTok = findTok(['CLIENT']) ?? productTok;
   const metricTok = findTok(['REVENUE', 'METRIC']) ?? '100%';
   const dateOrSecond = secondTok(['METRIC', 'REVENUE']) ?? findTok(['DATE']) ?? '2026';
   const contactTok = findTok(['URL', 'EMAIL']) ?? 'Request Access';
-  const summary =
-    safeTokenSlice(anonymizedText, 120) ||
-    'Confidential update compiled locally.';
+
+  const sentences = anonymizedText
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .filter(Boolean);
+  const leadSentence =
+    safeTokenSlice(sentences[0] ?? anonymizedText, 120) || 'Confidential update compiled locally.';
+  const detailSentence =
+    safeTokenSlice(sentences[1] ?? `Verified milestone across ${clientTok} and ${dateOrSecond}.`, 120) ||
+    `Verified milestone across ${clientTok}.`;
+  const isUrlContact = metadata.some((m) => m.token === contactTok && m.category === 'URL');
 
   const scenes: [SceneNode, SceneNode, SceneNode, SceneNode] = [
     {
@@ -110,7 +146,7 @@ export function buildFallbackStoryboard(
       template: 'hook',
       kicker: 'EXECUTIVE BRIEF',
       headline: productTok,
-      body: summary,
+      body: leadSentence,
       durationSec: 3.0,
       easing: 'expo.out',
     },
@@ -120,17 +156,17 @@ export function buildFallbackStoryboard(
       kicker: 'KEY MILESTONE',
       headline: 'Verified Traction',
       metricValue: metricTok,
-      metricLabel: 'Primary performance benchmark',
-      body: `Milestone tracked for ${dateOrSecond}`,
+      metricLabel: `Tracked in ${dateOrSecond}`,
+      body: `Momentum validated with ${clientTok}.`,
       durationSec: 3.5,
       easing: 'power3.inOut',
     },
     {
       id: 'scene-3',
       template: 'card',
-      kicker: 'MOMENTUM',
-      headline: `Scaling ${productTok}`,
-      body: summary,
+      kicker: 'STRATEGIC ROLLOUT',
+      headline: `Adoption Across ${clientTok}`,
+      body: detailSentence,
       durationSec: 3.0,
       easing: 'power2.out',
     },
@@ -140,7 +176,7 @@ export function buildFallbackStoryboard(
       kicker: 'NEXT STEP',
       headline: `Connect with ${productTok}`,
       body: `Direct briefing channel: ${contactTok}`,
-      ctaLabel: contactTok.slice(0, 28),
+      ctaLabel: isUrlContact ? 'Open Briefing' : safeTokenSlice(contactTok, 28) || 'Request Access',
       durationSec: 2.5,
       easing: 'back.out(1.4)',
     },
@@ -157,7 +193,7 @@ export function buildFallbackStoryboard(
 
 export interface ChoreographResult {
   graph: SceneGraph;
-  inferenceSource: 'IN_CLOUD' | 'LOCAL_RULE';
+  inferenceSource: 'IN_CLOUD' | 'ON_DEVICE' | 'LOCAL_RULE';
   latencyMs: number;
   cached: boolean;
 }
@@ -170,13 +206,14 @@ export async function choreographVideo(params: {
 }): Promise<ChoreographResult> {
   const { anonymizedText, metadata, aspectRatio, offlineMode } = params;
   const start = performance.now();
-  const cacheKey = fnv1aHex(`${anonymizedText}::${aspectRatio}`);
+  const tokenSig = metadata.map((m) => m.token).join(',');
+  const cacheKey = fnv1aHex(`${anonymizedText}::${tokenSig}::${aspectRatio}::${offlineMode}`);
 
   const cached = storyboardCache.get(cacheKey);
   if (cached) {
     return {
-      graph: cached,
-      inferenceSource: 'LOCAL_RULE',
+      graph: cached.graph,
+      inferenceSource: cached.inferenceSource,
       latencyMs: Math.round(performance.now() - start),
       cached: true,
     };
@@ -218,24 +255,19 @@ export async function choreographVideo(params: {
 
     const result = await model.generateContent(prompt);
     const rawJson = JSON.parse(result.response.text());
-    if (rawJson && typeof rawJson === 'object') {
-      rawJson.version = 1;
-      rawJson.aspectRatio = aspectRatio;
-    }
+    const normalized = normalizeRawGraph(rawJson, aspectRatio, metadata);
 
-    const parsed = SceneGraphSchema.safeParse(rawJson);
+    const parsed = SceneGraphSchema.safeParse(normalized);
     if (!parsed.success) {
       throw new Error('Invalid SceneGraph schema from Cloud');
     }
 
-    const validated = validateCloudTokens(parsed.data, metadata);
-    storyboardCache.set(cacheKey, validated);
-
-    const source =
-      result.response.inferenceSource === 'on_device' ? 'LOCAL_RULE' : 'IN_CLOUD';
+    const source: 'IN_CLOUD' | 'ON_DEVICE' =
+      result.response.inferenceSource === 'on_device' ? 'ON_DEVICE' : 'IN_CLOUD';
+    storyboardCache.set(cacheKey, { graph: parsed.data, inferenceSource: source });
 
     return {
-      graph: validated,
+      graph: parsed.data,
       inferenceSource: source,
       latencyMs: Math.round(performance.now() - start),
       cached: false,

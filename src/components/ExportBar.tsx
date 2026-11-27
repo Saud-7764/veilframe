@@ -5,6 +5,7 @@ interface ExportBarProps {
   aspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
   isExporting: boolean;
+  isBusy: boolean;
   exportProgress: number;
   exportStatus: string;
   onExportMp4: () => void;
@@ -16,6 +17,7 @@ export function ExportBar({
   aspectRatio,
   onAspectRatioChange,
   isExporting,
+  isBusy,
   exportProgress,
   exportStatus,
   onExportMp4,
@@ -25,7 +27,7 @@ export function ExportBar({
   return (
     <section
       aria-label="Export Video"
-      className="flex flex-col gap-3 rounded-xl border border-slate-300/60 dark:border-slate-800 bg-[var(--vf-surface)] p-4"
+      className="flex flex-col gap-3 rounded-xl border border-slate-300/70 dark:border-slate-800 bg-[var(--vf-surface)] p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -35,11 +37,11 @@ export function ExportBar({
               key={ratio}
               type="button"
               aria-pressed={aspectRatio === ratio}
-              disabled={isExporting}
+              disabled={isBusy}
               onClick={() => onAspectRatioChange(ratio)}
               className={`rounded-md border px-2.5 py-1 text-xs font-mono ${
                 aspectRatio === ratio
-                  ? 'border-cyan-500 bg-cyan-500/15 font-bold'
+                  ? 'border-sky-600 dark:border-cyan-400 bg-sky-500/15 font-bold'
                   : 'border-slate-300 dark:border-slate-700'
               } disabled:opacity-50`}
             >
@@ -48,22 +50,23 @@ export function ExportBar({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onExportHtml}
-            disabled={isExporting}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-medium hover:border-cyan-500 disabled:opacity-50"
+            disabled={isBusy}
+            title="Download standalone HTML/JS composition"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-medium hover:border-sky-600 dark:hover:border-cyan-400 disabled:opacity-50"
           >
             <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
-            HyperFrames .HTML
+            Export .HTML
           </button>
 
           {isExporting ? (
             <button
               type="button"
               onClick={onCancelExport}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 text-white px-3 py-2 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 text-white px-3 py-2 text-xs font-semibold"
             >
               <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
               Cancel ({exportProgress}%)
@@ -71,8 +74,9 @@ export function ExportBar({
           ) : (
             <button
               type="button"
+              disabled={isBusy}
               onClick={onExportMp4}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 dark:bg-cyan-400 text-white dark:text-slate-950 px-3.5 py-2 text-xs font-bold hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 dark:bg-cyan-400 text-white dark:text-slate-950 px-3.5 py-2 text-xs font-bold hover:opacity-90 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Export MP4
@@ -82,19 +86,19 @@ export function ExportBar({
       </div>
 
       {isExporting && (
-        <div className="flex flex-col gap-1">
-          <progress
-            aria-label="Video export progress"
-            className="vf-progress w-full"
-            max={100}
-            value={exportProgress}
-          />
-        </div>
+        <progress
+          aria-label="Video export progress"
+          className="vf-progress w-full"
+          max={100}
+          value={exportProgress}
+        />
       )}
 
-      <p role="status" className="text-xs text-[var(--vf-muted)] min-h-4">
-        {exportStatus}
-      </p>
+      {exportStatus && (
+        <p role="status" className="text-xs text-[var(--vf-muted)]">
+          {exportStatus}
+        </p>
+      )}
     </section>
   );
 }

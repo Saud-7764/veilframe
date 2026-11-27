@@ -31,12 +31,14 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
           ? `<div class="cta">${escapeHtml(scene.ctaLabel)}</div>`
           : '';
 
-      return `    <section class="clip scene" data-scene-index="${idx}" data-start="${start}" data-duration="${dur}" data-track-index="0">
-      <div class="kicker">${escapeHtml(scene.kicker)}</div>
-      <h1>${escapeHtml(scene.headline)}</h1>
-      ${metricHtml}
-      <p>${escapeHtml(scene.body)}</p>
-      ${ctaHtml}
+      return `    <section class="clip scene template-${scene.template}" data-scene-index="${idx}" data-start="${start}" data-duration="${dur}" data-track-index="0">
+      <div class="${scene.template === 'card' ? 'card-box' : 'plain-box'}">
+        <div class="kicker">${escapeHtml(scene.kicker)}</div>
+        ${metricHtml}
+        <h1>${escapeHtml(scene.headline)}</h1>
+        <p>${escapeHtml(scene.body)}</p>
+        ${ctaHtml}
+      </div>
     </section>`;
     })
     .join('\n');
@@ -61,8 +63,14 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
     #root {
       position: relative;
       width: min(92vw, ${width}px);
+      max-height: 84vh;
       aspect-ratio: ${width} / ${height};
       background: ${palette.bg};
+      background-image:
+        radial-gradient(circle at 82% 18%, ${palette.gridStroke}, transparent 60%),
+        linear-gradient(${palette.gridStroke} 1px, transparent 1px),
+        linear-gradient(90deg, ${palette.gridStroke} 1px, transparent 1px);
+      background-size: 100% 100%, 72px 72px, 72px 72px;
       border: 1px solid ${palette.gridStroke};
       border-radius: 14px;
       overflow: hidden;
@@ -74,17 +82,31 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 16px;
       opacity: 0;
-      transition: opacity 0.25s ease;
+      pointer-events: none;
     }
-    .scene.active { opacity: 1; }
+    .plain-box, .card-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .template-hook .plain-box, .template-cta .plain-box {
+      align-items: center;
+      text-align: center;
+    }
+    .card-box {
+      background: ${palette.surface};
+      border: 2px solid ${palette.accent};
+      border-radius: 20px;
+      padding: 36px;
+    }
     .kicker { color: ${palette.accent}; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 14px; }
-    h1 { font-size: clamp(24px, 4vw, 56px); line-height: 1.1; }
+    h1 { font-size: clamp(22px, 4vw, 54px); line-height: 1.12; }
     .metric { color: ${palette.accent}; font-size: clamp(32px, 6vw, 84px); font-weight: 800; }
-    .metric-label { color: ${palette.textMuted}; font-size: 18px; }
-    p { color: ${palette.textMuted}; font-size: clamp(14px, 2vw, 24px); max-width: 60ch; line-height: 1.4; }
-    .cta { align-self: flex-start; padding: 12px 24px; border-radius: 999px; background: ${palette.accent}; color: ${palette.bg}; font-weight: 700; }
+    .metric-label { color: ${palette.textMuted}; font-size: 16px; font-weight: 600; }
+    p { color: ${palette.textMuted}; font-size: clamp(14px, 2vw, 22px); max-width: 60ch; line-height: 1.4; }
+    .cta { padding: 12px 24px; border-radius: 12px; background: ${palette.accent}; color: ${palette.bg}; font-weight: 700; }
+    #bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0%; background: ${palette.accent}; }
     .controls { display: flex; gap: 12px; align-items: center; font-size: 14px; }
     button { padding: 8px 16px; border-radius: 8px; border: 1px solid ${palette.accent}; background: transparent; color: ${palette.textPrimary}; cursor: pointer; }
   </style>
@@ -92,6 +114,7 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
 <body>
   <div id="root" data-composition-id="veilframe-main" data-width="${width}" data-height="${height}" data-duration="${totalDuration.toFixed(3)}">
 ${sceneMarkup}
+    <div id="bar"></div>
   </div>
   <div class="controls">
     <button id="toggle" type="button">Play</button>
@@ -102,6 +125,7 @@ ${sceneMarkup}
       const clips = Array.from(document.querySelectorAll('.clip'));
       const total = ${totalDuration.toFixed(3)};
       const clock = document.getElementById('clock');
+      const bar = document.getElementById('bar');
       const btn = document.getElementById('toggle');
       let t = 0;
       let playing = false;
@@ -109,16 +133,20 @@ ${sceneMarkup}
 
       function seek(timeSec) {
         t = Math.max(0, Math.min(total, timeSec));
-        for (const el of clips) {
+        clips.forEach(function (el, idx) {
           const s = Number(el.dataset.start || 0);
           const d = Number(el.dataset.duration || 0);
-          el.classList.toggle('active', t >= s && (t < s + d || (t === total && s + d >= total)));
-        }
+          const isLast = idx === clips.length - 1;
+          const active = isLast ? (t >= s) : (t >= s && t < s + d);
+          el.style.opacity = active ? '1' : '0';
+          el.style.transform = active ? 'translateY(0)' : 'translateY(12px)';
+        });
+        bar.style.width = ((t / Math.max(0.001, total)) * 100).toFixed(2) + '%';
         clock.textContent = t.toFixed(2) + 's / ' + total.toFixed(2) + 's';
       }
 
       window.__timelines = window.__timelines || {};
-      window.__timelines['veilframe-main'] = { seek };
+      window.__timelines['veilframe-main'] = { seek: seek };
 
       function tick(now) {
         if (!playing) return;

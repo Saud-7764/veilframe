@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, Repeat } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Play, Pause, RotateCcw, Repeat, Volume2, VolumeX } from 'lucide-react';
 import { ASPECT_DIMENSIONS, type SceneGraph } from '../types/scene';
+import { synthesizeSceneAudio } from '../lib/export/audioSynth';
 import { renderSceneAtTime } from '../lib/render/canvasRenderer';
 import {
-  buildTimeline,
-  createInitialRenderState,
+  evaluateRenderState,
+  getSceneWindows,
   getTotalDuration,
 } from '../lib/render/timelineEngine';
 
@@ -16,41 +17,119 @@ export function StagePreview({ graph }: StagePreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
-  const tlRef = useRef<gsap.core.Timeline | null>(null);
   const rafRef = useRef<number | null>(null);
+  const timeRef = useRef(0);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioBufferRef = useRef<AudioBuffer | null>(null);
+  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [isVisible, setIsVisible] = useState(true);
 
   const { width, height } = ASPECT_DIMENSIONS[graph.aspectRatio];
   const totalDuration = getTotalDuration(graph);
+  const sceneWindows = useMemo(() => getSceneWindows(graph), [graph]);
 
-  // Build deterministic GSAP timeline whenever graph changes
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  const activeSceneIndex = useMemo(() => {
+    for (const w of sceneWindows) {
+      if (currentTime < w.end || w.index === sceneWindows.length - 1) {
+        return w.index;
+      }
+    }
+    return 0;
+  }, [sceneWindows, currentTime]);
 
-    const state = createInitialRenderState();
-    const draw = () => {
+  const drawFrame = useCallback(
+    (t: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const state = evaluateRenderState(graph, t);
       renderSceneAtTime(ctx, graph, state, width, height);
-    };
+    },
+    [graph, width, height]
+  );
 
-    const tl = buildTimeline(graph, state, draw);
-    tlRef.current = tl;
-    const clampedT = Math.min(currentTime, totalDuration);
-    tl.seek(clampedT, false);
-    draw();
+  const stopAudio = useCallback(() => {
+    if (audioSourceRef.current) {
+      try {
+        audioSourceRef.current.stop();
+        audioSourceRef.current.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      audioSourceRef.current = null;
+    }
+  }, []);
 
+  const startAudioFrom = useCallback(
+    async (offsetSec: number) => {
+      stopAudio();
+      if (muted || typeof AudioContext === 'undefined') return;
+      try {
+        if (!audioCtxRef.current) {
+          audioCtxRef.current = new AudioContext();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+        const buf = audioBufferRef.current;
+        if (!buf || offsetSec >= buf.duration) return;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = loop;
+        src.connect(ctx.destination);
+        src.start(0, Math.max(0, offsetSec));
+        audioSourceRef.current = src;
+      } catch {
+        // Audio preview is optional enhancement
+      }
+    },
+    [muted, loop, stopAudio]
+  );
+
+  // Pre-render synth audio buffer when graph changes
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof OfflineAudioContext !== 'undefined') {
+      synthesizeSceneAudio(graph)
+        .then((buf) => {
+          if (!cancelled) audioBufferRef.current = buf;
+        })
+        .catch(() => {});
+    }
     return () => {
-      tl.kill();
-      tlRef.current = null;
+      cancelled = true;
     };
-  }, [graph, width, height, totalDuration]);
+  }, [graph]);
+
+  // Redraw and clamp currentTime whenever graph or duration changes
+  useEffect(() => {
+    const clamped = Math.min(timeRef.current, totalDuration);
+    if (clamped !== timeRef.current) {
+      timeRef.current = clamped;
+      setCurrentTime(clamped);
+    }
+    drawFrame(clamped);
+  }, [drawFrame, totalDuration]);
 
   // Efficient background processing: pause animation when off-screen
   useEffect(() => {
@@ -80,43 +159,47 @@ export function StagePreview({ graph }: StagePreviewProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Playback rAF loop
+  // Playback rAF loop (zero side effects inside React state updaters)
   useEffect(() => {
     if (!isPlaying || !isVisible) {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      stopAudio();
       return;
     }
 
+    void startAudioFrom(timeRef.current);
     let lastTs = 0;
+
     const tick = (ts: number) => {
-      const tl = tlRef.current;
-      if (!tl) return;
       const dt = lastTs ? (ts - lastTs) / 1000 : 0;
       lastTs = ts;
 
-      setCurrentTime((prev) => {
-        let next = prev + dt;
-        if (next >= totalDuration) {
-          if (loop) {
-            next = 0;
-          } else {
-            next = totalDuration;
-            setIsPlaying(false);
-            setStatusMsg('Playback finished');
-          }
+      let next = timeRef.current + dt;
+      if (next >= totalDuration) {
+        if (loop) {
+          next = 0;
+        } else {
+          timeRef.current = totalDuration;
+          setCurrentTime(totalDuration);
+          drawFrame(totalDuration);
+          setIsPlaying(false);
+          setStatusMsg('Playback finished');
+          return;
         }
-        tl.seek(next, false);
-        return next;
-      });
+      }
 
+      timeRef.current = next;
+      setCurrentTime(next);
+      drawFrame(next);
       rafRef.current = requestAnimationFrame(tick);
     };
 
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      stopAudio();
     };
-  }, [isPlaying, isVisible, loop, totalDuration]);
+  }, [isPlaying, isVisible, loop, totalDuration, drawFrame, startAudioFrom, stopAudio]);
 
   // Roving tabindex fallback when native focusgroup is unsupported
   useEffect(() => {
@@ -156,23 +239,44 @@ export function StagePreview({ graph }: StagePreviewProps) {
 
   const handleScrub = (val: number) => {
     setIsPlaying(false);
+    timeRef.current = val;
     setCurrentTime(val);
-    tlRef.current?.seek(val, false);
+    drawFrame(val);
   };
 
   const handleRestart = () => {
+    setIsPlaying(false);
+    timeRef.current = 0;
     setCurrentTime(0);
-    tlRef.current?.seek(0, false);
+    drawFrame(0);
     setStatusMsg('Restarted timeline');
+  };
+
+  const handleTogglePlay = () => {
+    if (!isPlaying && timeRef.current >= totalDuration) {
+      timeRef.current = 0;
+      setCurrentTime(0);
+      drawFrame(0);
+    }
+    setIsPlaying((p) => {
+      const next = !p;
+      setStatusMsg(next ? 'Playing preview' : 'Paused preview');
+      return next;
+    });
   };
 
   return (
     <div
       ref={containerRef}
-      className="stage-container flex flex-col gap-3 rounded-xl border border-slate-300/60 dark:border-slate-800 bg-[var(--vf-surface)] p-4"
+      className="stage-container flex flex-col gap-3 rounded-xl border border-slate-300/70 dark:border-slate-800 bg-[var(--vf-surface)] p-4"
     >
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold">Live Canvas Stage ({graph.aspectRatio})</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold">Live Canvas Stage ({graph.aspectRatio})</span>
+          <span className="rounded bg-sky-500/15 text-sky-800 dark:text-cyan-300 px-2 py-0.5 font-mono text-[11px]">
+            Scene {activeSceneIndex + 1}/4 · {graph.scenes[activeSceneIndex]?.template}
+          </span>
+        </div>
         <span className="font-mono text-[var(--vf-muted)]">
           {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
         </span>
@@ -182,14 +286,37 @@ export function StagePreview({ graph }: StagePreviewProps) {
         <canvas
           id="stage-canvas"
           ref={canvasRef}
-          width={width}
-          height={height}
           className={
             graph.aspectRatio === '9:16'
-              ? 'max-h-[420px] w-auto rounded'
-              : 'w-full max-h-[420px] object-contain rounded'
+              ? 'aspect-[9/16] max-h-[420px] w-auto max-w-full rounded'
+              : 'aspect-video max-h-[420px] w-auto max-w-full rounded'
           }
         />
+      </div>
+
+      {/* Scene jump strip */}
+      <div className="grid grid-cols-4 gap-1.5" aria-label="Scene timeline">
+        {sceneWindows.map((w) => {
+          const scene = graph.scenes[w.index];
+          const isActive = w.index === activeSceneIndex;
+          return (
+            <button
+              key={scene.id}
+              type="button"
+              onClick={() => handleScrub(w.start)}
+              className={`flex flex-col items-start rounded-md border px-2 py-1 text-left text-[11px] transition ${
+                isActive
+                  ? 'border-sky-600 dark:border-cyan-400 bg-sky-500/10 font-semibold'
+                  : 'border-slate-300 dark:border-slate-800 text-[var(--vf-muted)] hover:border-sky-500'
+              }`}
+            >
+              <span className="truncate w-full">
+                S{w.index + 1}: {scene.template}
+              </span>
+              <span className="font-mono text-[10px] opacity-80">{scene.durationSec}s</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex items-center gap-3">
@@ -201,35 +328,29 @@ export function StagePreview({ graph }: StagePreviewProps) {
           type="range"
           min={0}
           max={totalDuration}
-          step={0.02}
+          step="any"
           value={currentTime}
           onChange={(e) => handleScrub(Number(e.target.value))}
           className="w-full cursor-pointer"
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           ref={toolbarRef}
           role="toolbar"
           {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
           aria-label="Playback controls"
           aria-controls="stage-canvas"
-          className="flex items-center gap-2"
+          className="flex flex-wrap items-center gap-2"
         >
           <div role="group" aria-label="Transport" className="flex items-center gap-1.5">
             <button
               type="button"
               aria-pressed={isPlaying}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
+              aria-label="Play"
               title={isPlaying ? 'Pause' : 'Play'}
-              onClick={() => {
-                setIsPlaying((p) => {
-                  const next = !p;
-                  setStatusMsg(next ? 'Playing preview' : 'Paused preview');
-                  return next;
-                });
-              }}
+              onClick={handleTogglePlay}
               className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium"
             >
               {isPlaying ? (
@@ -251,7 +372,11 @@ export function StagePreview({ graph }: StagePreviewProps) {
             </button>
           </div>
 
-          <span role="separator" aria-orientation="vertical" className="h-5 w-px bg-slate-300 dark:bg-slate-700" />
+          <span
+            role="separator"
+            aria-orientation="vertical"
+            className="h-5 w-px bg-slate-300 dark:bg-slate-700"
+          />
 
           <button
             type="button"
@@ -263,6 +388,22 @@ export function StagePreview({ graph }: StagePreviewProps) {
           >
             <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Loop</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={muted}
+            aria-label="Mute preview audio"
+            title={muted ? 'Unmute audio' : 'Mute audio'}
+            onClick={() => setMuted((m) => !m)}
+            className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs"
+          >
+            {muted ? (
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{muted ? 'Muted' : 'Audio'}</span>
           </button>
         </div>
 
