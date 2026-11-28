@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wifi, WifiOff } from 'lucide-react';
 import { ExportBar } from './components/ExportBar';
 import { MicroDirectorBar } from './components/MicroDirectorBar';
-import { PrivacyPanel, SAMPLE_CONFIDENTIAL_MEMO } from './components/PrivacyPanel';
+import { PrivacyPanel } from './components/PrivacyPanel';
 import { StagePreview } from './components/StagePreview';
 import { choreographVideo } from './lib/ai/director';
 import { runMicroEdit } from './lib/ai/microDirector';
@@ -82,7 +82,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function App() {
-  const [rawText, setRawText] = useState(SAMPLE_CONFIDENTIAL_MEMO);
+  const [rawText, setRawText] = useState('');
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
   const [cloudGraph, setCloudGraph] = useState<SceneGraph>(INITIAL_GRAPH);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');

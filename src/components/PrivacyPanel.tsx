@@ -48,14 +48,26 @@ export function PrivacyPanel({
           <label htmlFor="raw-brief" className="text-xs text-[var(--vf-secondary)]">
             Source notes (stays on device)
           </label>
-          <button
-            type="button"
-            onClick={() => onRawTextChange(SAMPLE_CONFIDENTIAL_MEMO)}
-            disabled={isBusy}
-            className="text-xs font-medium text-[var(--vf-accent)] hover:underline disabled:opacity-50"
-          >
-            Load sample
-          </button>
+          <div className="flex items-center gap-3">
+            {rawText && (
+              <button
+                type="button"
+                onClick={() => onRawTextChange('')}
+                disabled={isBusy}
+                className="text-xs text-[var(--vf-muted)] hover:text-[var(--vf-text)] disabled:opacity-50"
+              >
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onRawTextChange(SAMPLE_CONFIDENTIAL_MEMO)}
+              disabled={isBusy}
+              className="text-xs font-medium text-[var(--vf-accent)] hover:underline disabled:opacity-50"
+            >
+              Load sample
+            </button>
+          </div>
         </div>
         <textarea
           id="raw-brief"
