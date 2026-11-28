@@ -134,6 +134,10 @@ export type ScenePatch = z.infer<typeof ScenePatchSchema>;
 
 export type InputMode = 'brief' | 'slides';
 
+export type PipelinePhase = 'idle' | 'redacting' | 'generating' | 'editing' | 'exporting';
+
+export type TransportState = 'paused' | 'playing' | 'ended';
+
 export interface SlideDraft {
   title: string;
   subtitle: string;

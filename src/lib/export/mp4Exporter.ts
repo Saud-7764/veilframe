@@ -34,12 +34,22 @@ function checkAborted(signal?: AbortSignal) {
   }
 }
 
+type ExportStage =
+  | 'probing'
+  | 'synthesizing'
+  | 'encoding'
+  | 'muxing'
+  | 'finalizing'
+  | 'done'
+  | 'cancelled';
+
 export async function exportSceneGraphToVideo(params: {
   graph: SceneGraph;
   onProgress: (pct: number) => void;
   signal?: AbortSignal;
 }): Promise<ExportResult> {
   const { graph, onProgress, signal } = params;
+  let stage: ExportStage = 'probing';
   checkAborted(signal);
 
   const { width, height } = ASPECT_DIMENSIONS[graph.aspectRatio];
@@ -97,6 +107,7 @@ export async function exportSceneGraphToVideo(params: {
   }
 
   checkAborted(signal);
+  stage = 'synthesizing';
   const audioBuffer = await synthesizeSceneAudio(graph);
   checkAborted(signal);
 
@@ -124,6 +135,7 @@ export async function exportSceneGraphToVideo(params: {
   output.addAudioTrack(audioSource);
 
   await output.start();
+  stage = 'encoding';
   onProgress(2);
 
   try {
@@ -146,16 +158,19 @@ export async function exportSceneGraphToVideo(params: {
     videoSource.close();
     checkAborted(signal);
 
+    stage = 'muxing';
     await audioSource.add(audioBuffer);
     audioSource.close();
     onProgress(97);
 
     checkAborted(signal);
+    stage = 'finalizing';
     await output.finalize();
+    stage = 'done';
     onProgress(100);
 
     if (!target.buffer) {
-      throw new Error('Export finalized without output buffer.');
+      throw new Error(`Export finalized at stage=${stage} without output buffer.`);
     }
     return {
       blob: new Blob([target.buffer], { type: mimeType }),
@@ -163,6 +178,13 @@ export async function exportSceneGraphToVideo(params: {
       ext,
     };
   } catch (err) {
+    if (stage === 'encoding') {
+      try { videoSource.close(); } catch { /* ignore on abort */ }
+    }
+    if (stage === 'muxing') {
+      try { audioSource.close(); } catch { /* ignore on abort */ }
+    }
+    stage = 'cancelled';
     await output.cancel().catch(() => {});
     throw err;
   }

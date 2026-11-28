@@ -16,6 +16,7 @@ import {
   type PaletteId,
   type SceneGraph,
   type SceneNode,
+  type TransportState,
 } from '../types/scene';
 import { PALETTES } from '../lib/render/palettes';
 import { synthesizeSceneAudio } from '../lib/export/audioSynth';
@@ -55,7 +56,7 @@ export function StagePreview({
   const audioBufferRef = useRef<AudioBuffer | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [transportState, setTransportState] = useState<TransportState>('paused');
   const [loop, setLoop] = useState(true);
   const [muted, setMuted] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
@@ -63,7 +64,9 @@ export function StagePreview({
   const [currentTime, setCurrentTime] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [isVisible, setIsVisible] = useState(true);
-  const spokenSceneRef = useRef<number>(-1);
+  const [audioVersion, setAudioVersion] = useState(0);
+  const spokenKeyRef = useRef<string>('');
+  const isPlaying = transportState === 'playing';
 
   const { width, height } = ASPECT_DIMENSIONS[graph.aspectRatio];
   const totalDuration = getTotalDuration(graph);
@@ -104,12 +107,13 @@ export function StagePreview({
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     if (!isPlaying || muted || !voiceEnabled) {
       window.speechSynthesis.cancel();
-      spokenSceneRef.current = -1;
+      spokenKeyRef.current = '';
       return;
     }
-    if (spokenSceneRef.current === activeSceneIndex) return;
-    spokenSceneRef.current = activeSceneIndex;
-    const text = graph.scenes[activeSceneIndex]?.caption?.trim();
+    const text = graph.scenes[activeSceneIndex]?.caption?.trim() ?? '';
+    const nextKey = `${activeSceneIndex}::${text}`;
+    if (spokenKeyRef.current === nextKey) return;
+    spokenKeyRef.current = nextKey;
     if (!text) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -154,7 +158,7 @@ export function StagePreview({
 
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.loop = loop;
+        src.loop = false;
         src.connect(ctx.destination);
         src.start(0, Math.max(0, offsetSec));
         audioSourceRef.current = src;
@@ -162,7 +166,7 @@ export function StagePreview({
         // Audio preview is optional
       }
     },
-    [muted, loop, stopAudio]
+    [muted, stopAudio]
   );
 
   useEffect(() => {
@@ -170,7 +174,10 @@ export function StagePreview({
     if (typeof OfflineAudioContext !== 'undefined') {
       synthesizeSceneAudio(graph)
         .then((buf) => {
-          if (!cancelled) audioBufferRef.current = buf;
+          if (!cancelled) {
+            audioBufferRef.current = buf;
+            setAudioVersion((v) => v + 1);
+          }
         })
         .catch(() => {});
     }
@@ -196,7 +203,7 @@ export function StagePreview({
       const handler = (e: Event) => {
         const skipped = (e as Event & { skipped?: boolean }).skipped;
         setIsVisible(!skipped);
-        if (skipped) setIsPlaying(false);
+        if (skipped) setTransportState((t) => (t === 'playing' ? 'paused' : t));
       };
       el.addEventListener('contentvisibilityautostatechange', handler);
       return () => el.removeEventListener('contentvisibilityautostatechange', handler);
@@ -206,7 +213,9 @@ export function StagePreview({
       (entries) => {
         for (const entry of entries) {
           setIsVisible(entry.isIntersecting);
-          if (!entry.isIntersecting) setIsPlaying(false);
+          if (!entry.isIntersecting) {
+            setTransportState((t) => (t === 'playing' ? 'paused' : t));
+          }
         }
       },
       { rootMargin: '150px' }
@@ -233,11 +242,12 @@ export function StagePreview({
       if (next >= totalDuration) {
         if (loop) {
           next = 0;
+          void startAudioFrom(0);
         } else {
           timeRef.current = totalDuration;
           setCurrentTime(totalDuration);
           drawFrame(totalDuration);
-          setIsPlaying(false);
+          setTransportState('ended');
           setStatusMsg('Playback finished');
           return;
         }
@@ -254,7 +264,7 @@ export function StagePreview({
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       stopAudio();
     };
-  }, [isPlaying, isVisible, loop, totalDuration, drawFrame, startAudioFrom, stopAudio]);
+  }, [isPlaying, isVisible, loop, audioVersion, totalDuration, drawFrame, startAudioFrom, stopAudio]);
 
   useEffect(() => {
     const bar = toolbarRef.current;
@@ -292,14 +302,14 @@ export function StagePreview({
   }, []);
 
   const handleScrub = (val: number) => {
-    setIsPlaying(false);
+    setTransportState(val >= totalDuration ? 'ended' : 'paused');
     timeRef.current = val;
     setCurrentTime(val);
     drawFrame(val);
   };
 
   const handleRestart = () => {
-    setIsPlaying(false);
+    setTransportState('paused');
     timeRef.current = 0;
     setCurrentTime(0);
     drawFrame(0);
@@ -307,14 +317,14 @@ export function StagePreview({
   };
 
   const handleTogglePlay = () => {
-    if (!isPlaying && timeRef.current >= totalDuration) {
+    if (transportState !== 'playing' && (transportState === 'ended' || timeRef.current >= totalDuration)) {
       timeRef.current = 0;
       setCurrentTime(0);
       drawFrame(0);
     }
-    setIsPlaying((p) => {
-      const next = !p;
-      setStatusMsg(next ? 'Playing' : 'Paused');
+    setTransportState((prev) => {
+      const next: TransportState = prev === 'playing' ? 'paused' : 'playing';
+      setStatusMsg(next === 'playing' ? 'Playing' : 'Paused');
       return next;
     });
   };

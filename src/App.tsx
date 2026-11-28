@@ -19,6 +19,7 @@ import type {
   AspectRatio,
   InputMode,
   PaletteId,
+  PipelinePhase,
   RedactionResult,
   SceneGraph,
   SceneNode,
@@ -114,10 +115,7 @@ export function App() {
     'available' | 'downloadable' | 'downloading' | 'unavailable'
   >('unavailable');
 
-  const [isRedacting, setIsRedacting] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [phase, setPhase] = useState<PipelinePhase>('idle');
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('');
   const [editFeedback, setEditFeedback] = useState('');
@@ -125,7 +123,11 @@ export function App() {
   const [telemetry, setTelemetry] = useState<TelemetryEvent[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
-  const isBusy = isRedacting || isGenerating || isEditing || isExporting;
+  const isRedacting = phase === 'redacting';
+  const isGenerating = phase === 'generating';
+  const isEditing = phase === 'editing';
+  const isExporting = phase === 'exporting';
+  const isBusy = phase !== 'idle';
   const rawText = useMemo(
     () =>
       inputMode === 'brief'
@@ -135,8 +137,24 @@ export function App() {
   );
 
   useEffect(() => {
-    detectNanoAvailability().then(setNanoStatus);
-  }, []);
+    let active = true;
+    const syncNano = () => {
+      void detectNanoAvailability().then((status) => {
+        if (active) setNanoStatus(status);
+      });
+    };
+    syncNano();
+    if (nanoStatus !== 'downloadable' && nanoStatus !== 'downloading') {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(syncNano, 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [nanoStatus]);
 
   const anonymizedSlides = useMemo<SlideDrafts | undefined>(() => {
     if (inputMode !== 'slides' || !redaction || redaction.rawText !== rawText) return undefined;
@@ -187,12 +205,20 @@ export function App() {
   };
 
   const handleInputModeChange = (nextMode: InputMode) => {
+    if (phase !== 'idle') return;
     setInputMode(nextMode);
     setRedaction(null);
+    setPrivacyPreviewMode('local');
   };
 
   const handleBriefTextChange = (nextText: string) => {
     setBriefText(nextText);
+    if (!nextText.trim()) {
+      setRedaction(null);
+      setCloudGraph(INITIAL_GRAPH);
+      setPrivacyPreviewMode('local');
+      return;
+    }
     if (redaction && redaction.rawText !== nextText) {
       setRedaction(null);
     }
@@ -200,6 +226,13 @@ export function App() {
 
   const applySlideDrafts = (nextSlides: SlideDrafts) => {
     setSlideDrafts(nextSlides);
+    const hasAny = nextSlides.some((s) => s.title.trim() || s.subtitle.trim());
+    if (!hasAny) {
+      setRedaction(null);
+      setCloudGraph(INITIAL_GRAPH);
+      setPrivacyPreviewMode('local');
+      return;
+    }
     const nextRaw = nextSlides.map((s) => `${s.title}\n${s.subtitle}`).join('\n');
     if (redaction && redaction.rawText !== nextRaw) {
       setRedaction(null);
@@ -218,10 +251,15 @@ export function App() {
   };
 
   const handleRedact = async () => {
-    setIsRedacting(true);
+    if (phase !== 'idle') return;
+    setPhase('redacting');
     setErrorBanner('');
     try {
-      const res = await redactLocally(rawText);
+      const [res, latestNano] = await Promise.all([
+        redactLocally(rawText),
+        detectNanoAvailability(),
+      ]);
+      setNanoStatus(latestNano);
       setRedaction(res);
       pushTelemetry({
         step: 'redact',
@@ -232,12 +270,12 @@ export function App() {
     } catch (err) {
       setErrorBanner(`Redaction failed: ${(err as Error).message}`);
     } finally {
-      setIsRedacting(false);
+      setPhase('idle');
     }
   };
 
   const handleToggleEntry = (id: string) => {
-    if (!redaction || redaction.rawText !== rawText) return;
+    if (phase !== 'idle' || !redaction || redaction.rawText !== rawText) return;
     const nextEntries = redaction.entries.map((e) =>
       e.id === id ? { ...e, enabled: !e.enabled } : e
     );
@@ -253,8 +291,8 @@ export function App() {
   };
 
   const handleGenerate = async () => {
-    if (!redaction || redaction.rawText !== rawText) return;
-    setIsGenerating(true);
+    if (phase !== 'idle' || !redaction || redaction.rawText !== rawText) return;
+    setPhase('generating');
     setErrorBanner('');
     try {
       const res = await choreographVideo({
@@ -275,12 +313,13 @@ export function App() {
     } catch (err) {
       setErrorBanner(`Storyboard generation failed: ${(err as Error).message}`);
     } finally {
-      setIsGenerating(false);
+      setPhase('idle');
     }
   };
 
   const handleMicroEdit = async (instruction: string) => {
-    setIsEditing(true);
+    if (phase !== 'idle') return;
+    setPhase('editing');
     setEditFeedback('');
     setErrorBanner('');
     try {
@@ -301,7 +340,7 @@ export function App() {
     } catch (err) {
       setErrorBanner(`Scene edit failed: ${(err as Error).message}`);
     } finally {
-      setIsEditing(false);
+      setPhase('idle');
     }
   };
 
@@ -326,9 +365,10 @@ export function App() {
   };
 
   const handleExportMp4 = async () => {
+    if (phase !== 'idle') return;
     const controller = new AbortController();
     abortRef.current = controller;
-    setIsExporting(true);
+    setPhase('exporting');
     setExportProgress(0);
     setExportStatus('Rendering frames');
     setErrorBanner('');
@@ -351,7 +391,7 @@ export function App() {
       }
     } finally {
       abortRef.current = null;
-      setIsExporting(false);
+      setPhase('idle');
     }
   };
 
