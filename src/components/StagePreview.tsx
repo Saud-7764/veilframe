@@ -100,13 +100,12 @@ export function StagePreview({ graph }: StagePreviewProps) {
         src.start(0, Math.max(0, offsetSec));
         audioSourceRef.current = src;
       } catch {
-        // Audio preview is optional enhancement
+        // Audio preview is optional
       }
     },
     [muted, loop, stopAudio]
   );
 
-  // Pre-render synth audio buffer when graph changes
   useEffect(() => {
     let cancelled = false;
     if (typeof OfflineAudioContext !== 'undefined') {
@@ -121,7 +120,6 @@ export function StagePreview({ graph }: StagePreviewProps) {
     };
   }, [graph]);
 
-  // Redraw and clamp currentTime whenever graph or duration changes
   useEffect(() => {
     const clamped = Math.min(timeRef.current, totalDuration);
     if (clamped !== timeRef.current) {
@@ -131,7 +129,6 @@ export function StagePreview({ graph }: StagePreviewProps) {
     drawFrame(clamped);
   }, [drawFrame, totalDuration]);
 
-  // Efficient background processing: pause animation when off-screen
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -159,7 +156,6 @@ export function StagePreview({ graph }: StagePreviewProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Playback rAF loop (zero side effects inside React state updaters)
   useEffect(() => {
     if (!isPlaying || !isVisible) {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -201,7 +197,6 @@ export function StagePreview({ graph }: StagePreviewProps) {
     };
   }, [isPlaying, isVisible, loop, totalDuration, drawFrame, startAudioFrom, stopAudio]);
 
-  // Roving tabindex fallback when native focusgroup is unsupported
   useEffect(() => {
     const bar = toolbarRef.current;
     if (!bar || 'focusGroup' in HTMLElement.prototype) return;
@@ -249,7 +244,7 @@ export function StagePreview({ graph }: StagePreviewProps) {
     timeRef.current = 0;
     setCurrentTime(0);
     drawFrame(0);
-    setStatusMsg('Restarted timeline');
+    setStatusMsg('Restarted');
   };
 
   const handleTogglePlay = () => {
@@ -260,42 +255,38 @@ export function StagePreview({ graph }: StagePreviewProps) {
     }
     setIsPlaying((p) => {
       const next = !p;
-      setStatusMsg(next ? 'Playing preview' : 'Paused preview');
+      setStatusMsg(next ? 'Playing' : 'Paused');
       return next;
     });
   };
 
   return (
-    <div
-      ref={containerRef}
-      className="stage-container flex flex-col gap-3 rounded-xl border border-slate-300/70 dark:border-slate-800 bg-[var(--vf-surface)] p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold">Live Canvas Stage ({graph.aspectRatio})</span>
-          <span className="rounded bg-sky-500/15 text-sky-800 dark:text-cyan-300 px-2 py-0.5 font-mono text-[11px]">
+    <div ref={containerRef} className="stage-container vf-card flex flex-col gap-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="text-sm font-medium">Stage</span>
+          <span className="font-mono text-[12px] text-[var(--vf-muted)]">
             Scene {activeSceneIndex + 1}/4 · {graph.scenes[activeSceneIndex]?.template}
           </span>
         </div>
-        <span className="font-mono text-[var(--vf-muted)]">
+        <span className="font-mono text-[12px] tabular-nums text-[var(--vf-secondary)]">
           {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
         </span>
       </div>
 
-      <div className="flex items-center justify-center rounded-lg bg-slate-950 p-2 overflow-hidden">
+      <div className="flex items-center justify-center rounded-[10px] bg-[#090b10] p-2 overflow-hidden">
         <canvas
           id="stage-canvas"
           ref={canvasRef}
           className={
             graph.aspectRatio === '9:16'
-              ? 'aspect-[9/16] max-h-[420px] w-auto max-w-full rounded'
-              : 'aspect-video max-h-[420px] w-auto max-w-full rounded'
+              ? 'aspect-[9/16] max-h-[460px] w-auto max-w-full rounded-[6px]'
+              : 'aspect-video max-h-[460px] w-auto max-w-full rounded-[6px]'
           }
         />
       </div>
 
-      {/* Scene jump strip */}
-      <div className="grid grid-cols-4 gap-1.5" aria-label="Scene timeline">
+      <div className="grid grid-cols-4 gap-2" aria-label="Scene timeline">
         {sceneWindows.map((w) => {
           const scene = graph.scenes[w.index];
           const isActive = w.index === activeSceneIndex;
@@ -304,16 +295,18 @@ export function StagePreview({ graph }: StagePreviewProps) {
               key={scene.id}
               type="button"
               onClick={() => handleScrub(w.start)}
-              className={`flex flex-col items-start rounded-md border px-2 py-1 text-left text-[11px] transition ${
+              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
                 isActive
-                  ? 'border-sky-600 dark:border-cyan-400 bg-sky-500/10 font-semibold'
-                  : 'border-slate-300 dark:border-slate-800 text-[var(--vf-muted)] hover:border-sky-500'
+                  ? 'border-[var(--vf-accent)] bg-[var(--vf-raised)] font-medium text-[var(--vf-text)]'
+                  : 'border-[var(--vf-border)] text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
               }`}
             >
               <span className="truncate w-full">
-                S{w.index + 1}: {scene.template}
+                {w.index + 1}. {scene.template}
               </span>
-              <span className="font-mono text-[10px] opacity-80">{scene.durationSec}s</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-80">
+                {scene.durationSec}s
+              </span>
             </button>
           );
         })}
@@ -321,7 +314,7 @@ export function StagePreview({ graph }: StagePreviewProps) {
 
       <div className="flex items-center gap-3">
         <label htmlFor="timeline-scrub" className="sr-only">
-          Timeline Scrubber
+          Timeline scrubber
         </label>
         <input
           id="timeline-scrub"
@@ -351,12 +344,12 @@ export function StagePreview({ graph }: StagePreviewProps) {
               aria-label="Play"
               title={isPlaying ? 'Pause' : 'Play'}
               onClick={handleTogglePlay}
-              className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium"
+              className="vf-btn-secondary inline-flex h-9 items-center justify-center gap-2 px-3 text-xs"
             >
               {isPlaying ? (
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                <Pause className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <Play className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
               )}
               <span>{isPlaying ? 'Pause' : 'Play'}</span>
             </button>
@@ -366,16 +359,16 @@ export function StagePreview({ graph }: StagePreviewProps) {
               aria-label="Restart"
               title="Restart"
               onClick={handleRestart}
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs"
+              className="vf-btn-secondary inline-flex h-9 w-9 items-center justify-center text-xs"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
           <span
             role="separator"
             aria-orientation="vertical"
-            className="h-5 w-px bg-slate-300 dark:bg-slate-700"
+            className="h-5 w-px bg-[var(--vf-border)]"
           />
 
           <button
@@ -384,9 +377,9 @@ export function StagePreview({ graph }: StagePreviewProps) {
             aria-label="Loop playback"
             title="Loop playback"
             onClick={() => setLoop((l) => !l)}
-            className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs"
+            className="vf-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs"
           >
-            <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+            <Repeat className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
             <span>Loop</span>
           </button>
 
@@ -396,18 +389,18 @@ export function StagePreview({ graph }: StagePreviewProps) {
             aria-label="Mute preview audio"
             title={muted ? 'Unmute audio' : 'Mute audio'}
             onClick={() => setMuted((m) => !m)}
-            className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs"
+            className="vf-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs"
           >
             {muted ? (
-              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              <VolumeX className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Volume2 className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
             )}
             <span>{muted ? 'Muted' : 'Audio'}</span>
           </button>
         </div>
 
-        <p role="status" className="text-[11px] text-[var(--vf-muted)]">
+        <p role="status" className="text-xs text-[var(--vf-muted)]">
           {statusMsg}
         </p>
       </div>

@@ -1,28 +1,44 @@
 @import "tailwindcss";
 
+/*
+ * VeilCut design tokens — graphite neutral ramp + quiet hairline depth
+ * Incorporating unslop by Damir Sokolovsky (@heydamir), CC BY 4.0
+ */
 :root {
-  --vf-bg-light: #f8fafc;
-  --vf-bg-dark: #090b10;
+  --vf-bg-light: #fafafa;
+  --vf-bg-dark: #141415;
   --vf-surface-light: #ffffff;
-  --vf-surface-dark: #121621;
-  --vf-border-light: #cbd5e1;
-  --vf-border-dark: #1f2637;
-  --vf-text-light: #0f172a;
-  --vf-text-dark: #f1f5f9;
-  --vf-muted-light: #475569;
-  --vf-muted-dark: #94a3b8;
-  --vf-accent-light: #0369a1;
-  --vf-accent-dark: #22d3ee;
+  --vf-surface-dark: #19191b;
+  --vf-raised-light: #f4f4f5;
+  --vf-raised-dark: #232325;
+  --vf-border-light: rgba(23, 23, 23, 0.09);
+  --vf-border-dark: rgba(237, 237, 237, 0.09);
+  --vf-text-light: #171717;
+  --vf-text-dark: #ededed;
+  --vf-secondary-light: #525252;
+  --vf-secondary-dark: #a1a1a6;
+  --vf-muted-light: #737373;
+  --vf-muted-dark: #85858b;
+  --vf-accent-light: #0f766e;
+  --vf-accent-dark: #2dd4bf;
+  --vf-primary-bg-light: #171717;
+  --vf-primary-bg-dark: #ededed;
+  --vf-primary-fg-light: #ffffff;
+  --vf-primary-fg-dark: #141415;
 
   --vf-bg: var(--vf-bg-light);
   --vf-surface: var(--vf-surface-light);
+  --vf-raised: var(--vf-raised-light);
   --vf-border: var(--vf-border-light);
   --vf-text: var(--vf-text-light);
+  --vf-secondary: var(--vf-secondary-light);
   --vf-muted: var(--vf-muted-light);
   --vf-accent: var(--vf-accent-light);
+  --vf-primary-bg: var(--vf-primary-bg-light);
+  --vf-primary-fg: var(--vf-primary-fg-light);
 
-  --scrollbar-track: #e2e8f0;
-  --scrollbar-thumb: #64748b;
+  --scrollbar-track: #f4f4f5;
+  --scrollbar-thumb: #a3a3a3;
 
   color-scheme: light dark;
   accent-color: var(--vf-accent);
@@ -33,12 +49,16 @@
   :root {
     --vf-bg: var(--vf-bg-dark);
     --vf-surface: var(--vf-surface-dark);
+    --vf-raised: var(--vf-raised-dark);
     --vf-border: var(--vf-border-dark);
     --vf-text: var(--vf-text-dark);
+    --vf-secondary: var(--vf-secondary-dark);
     --vf-muted: var(--vf-muted-dark);
     --vf-accent: var(--vf-accent-dark);
-    --scrollbar-track: #111827;
-    --scrollbar-thumb: #475569;
+    --vf-primary-bg: var(--vf-primary-bg-dark);
+    --vf-primary-fg: var(--vf-primary-fg-dark);
+    --scrollbar-track: #141415;
+    --scrollbar-thumb: #3f3f46;
   }
 }
 
@@ -46,12 +66,16 @@
   :root {
     --vf-bg: light-dark(var(--vf-bg-light), var(--vf-bg-dark));
     --vf-surface: light-dark(var(--vf-surface-light), var(--vf-surface-dark));
+    --vf-raised: light-dark(var(--vf-raised-light), var(--vf-raised-dark));
     --vf-border: light-dark(var(--vf-border-light), var(--vf-border-dark));
     --vf-text: light-dark(var(--vf-text-light), var(--vf-text-dark));
+    --vf-secondary: light-dark(var(--vf-secondary-light), var(--vf-secondary-dark));
     --vf-muted: light-dark(var(--vf-muted-light), var(--vf-muted-dark));
     --vf-accent: light-dark(var(--vf-accent-light), var(--vf-accent-dark));
-    --scrollbar-track: light-dark(#e2e8f0, #111827);
-    --scrollbar-thumb: light-dark(#64748b, #475569);
+    --vf-primary-bg: light-dark(var(--vf-primary-bg-light), var(--vf-primary-bg-dark));
+    --vf-primary-fg: light-dark(var(--vf-primary-fg-light), var(--vf-primary-fg-dark));
+    --scrollbar-track: light-dark(#f4f4f5, #141415);
+    --scrollbar-thumb: light-dark(#a3a3a3, #3f3f46);
   }
 }
 
@@ -60,6 +84,38 @@ body {
   background-color: var(--vf-bg);
   color: var(--vf-text);
   font-family: Inter, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.vf-card {
+  background-color: var(--vf-surface);
+  border: 1px solid var(--vf-border);
+  border-radius: 14px;
+}
+
+.vf-btn-primary {
+  background-color: var(--vf-primary-bg);
+  color: var(--vf-primary-fg);
+  border-radius: 8px;
+  font-weight: 500;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vf-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.vf-btn-secondary {
+  background-color: var(--vf-raised);
+  color: var(--vf-text);
+  border: 1px solid var(--vf-border);
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vf-btn-secondary:hover:not(:disabled) {
+  background-color: light-dark(#e4e4e7, #2c2c30);
 }
 
 .stage-container {
@@ -80,8 +136,8 @@ progress.vf-progress {
   border: 0 solid;
   border-radius: 9999px;
   overflow: clip;
-  background: var(--vf-border);
-  height: 8px;
+  background: var(--vf-raised);
+  height: 6px;
 }
 
 progress.vf-progress::-webkit-progress-bar {
@@ -91,18 +147,18 @@ progress.vf-progress::-webkit-progress-bar {
 progress.vf-progress::-webkit-progress-value {
   background: var(--vf-accent);
   border-radius: 9999px;
-  transition: inline-size 0.2s ease;
+  transition: inline-size 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 progress.vf-progress::-moz-progress-bar {
   background: var(--vf-accent);
   border-radius: 9999px;
-  transition: inline-size 0.2s ease;
+  transition: inline-size 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [role="toolbar"] button[aria-pressed="true"] {
-  background-color: var(--vf-accent);
-  color: light-dark(#ffffff, #041218);
-  outline: 2px solid var(--vf-accent);
-  outline-offset: 1px;
+  background-color: var(--vf-raised);
+  color: var(--vf-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-color: var(--vf-accent);
 }
