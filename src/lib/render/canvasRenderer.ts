@@ -123,6 +123,75 @@ function drawLinesStaggered(
   return y;
 }
 
+function drawActiveWordLines(
+  ctx: CanvasRenderingContext2D,
+  lines: string[],
+  anchorX: number,
+  startY: number,
+  lineHeight: number,
+  fontSize: number,
+  bodyProgress: number,
+  localProgress: number,
+  isIdleFrame: boolean,
+  palette: PaletteTokens,
+  align: CanvasTextAlign = 'left',
+  baseAlpha = 1
+): number {
+  const lineWords = lines.map((l) => l.split(/\s+/).filter(Boolean));
+  const totalWords = lineWords.reduce((acc, w) => acc + w.length, 0);
+  if (totalWords === 0) return startY;
+
+  const activeWordIdx = isIdleFrame
+    ? -1
+    : Math.min(totalWords - 1, Math.floor(Math.min(0.999, localProgress / 0.85) * totalWords));
+
+  let y = startY;
+  let globalWordIdx = 0;
+
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.font = `400 ${fontSize}px ${FONT_STACK}`;
+  const spaceW = ctx.measureText(' ').width;
+
+  lineWords.forEach((words, lineIdx) => {
+    const lineStart = (lineIdx / Math.max(1, lineWords.length)) * 0.35;
+    const lineP = Math.max(0, Math.min(1, (bodyProgress - lineStart) / Math.max(0.25, 1 - lineStart)));
+
+    const totalLineW =
+      words.reduce((sum, w) => sum + ctx.measureText(w).width, 0) +
+      Math.max(0, words.length - 1) * spaceW;
+    let wx = align === 'center' ? anchorX - totalLineW / 2 : anchorX;
+    const wy = y + (1 - lineP) * 12;
+
+    for (const word of words) {
+      const wWidth = ctx.measureText(word).width;
+      ctx.save();
+      if (isIdleFrame) {
+        ctx.fillStyle = palette.textMuted;
+        ctx.globalAlpha = baseAlpha * lineP;
+      } else if (globalWordIdx === activeWordIdx) {
+        ctx.fillStyle = palette.accent;
+        ctx.globalAlpha = baseAlpha * lineP;
+        ctx.fillRect(wx, wy + fontSize + 2, wWidth, Math.max(2, Math.round(fontSize * 0.1)));
+      } else if (globalWordIdx < activeWordIdx) {
+        ctx.fillStyle = palette.textPrimary;
+        ctx.globalAlpha = baseAlpha * lineP * 0.94;
+      } else {
+        ctx.fillStyle = palette.textMuted;
+        ctx.globalAlpha = baseAlpha * lineP * 0.62;
+      }
+      ctx.fillText(word, wx, wy);
+      ctx.restore();
+
+      wx += wWidth + spaceW;
+      globalWordIdx += 1;
+    }
+    y += lineHeight;
+  });
+
+  return y;
+}
+
 /**
  * Layer 1: Parallax grid + orbiting ambient spotlight
  */
@@ -447,7 +516,7 @@ function drawSceneContent(
   );
   cursorY += Math.round(16 * scaleFactor);
 
-  // Body (staggered)
+  // Body (active-word kinetic captions)
   const bodyFit = fitText(
     ctx,
     scene.body,
@@ -457,14 +526,17 @@ function drawSceneContent(
     Math.round(15 * scaleFactor),
     '400'
   );
-  ctx.fillStyle = palette.textMuted;
-  cursorY = drawLinesStaggered(
+  cursorY = drawActiveWordLines(
     ctx,
     bodyFit.lines,
     anchorX,
     cursorY,
     Math.round(bodyFit.fontSize * 1.35),
+    bodyFit.fontSize,
     state.bodyProgress,
+    state.localProgress,
+    state.sceneIndex === 0 && state.globalTime === 0,
+    palette,
     align,
     state.opacity
   );
