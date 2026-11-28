@@ -48,7 +48,7 @@ describe('timelineEngine, canvasRenderer & hyperframesHtml', () => {
   it('escapes HTML entities in standalone HyperFrames export', () => {
     expect(escapeHtml('<script>"x"</script>')).toBe('&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
     const html = buildHyperframesHtml(GRAPH);
-    expect(html).toContain('data-composition-id="veilframe-main"');
+    expect(html).toContain('data-composition-id="veilcut-main"');
     expect(html).not.toContain('<script>alert(1)</script>');
   });
 });

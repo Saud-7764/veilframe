@@ -97,7 +97,7 @@ function normalizeRawGraph(
   return {
     ...obj,
     version: 1,
-    title: cleanStr(obj.title, 80, 'VeilFrame Briefing') || 'VeilFrame Briefing',
+    title: cleanStr(obj.title, 80, 'VeilCut Briefing') || 'VeilCut Briefing',
     aspectRatio,
     scenes,
   };

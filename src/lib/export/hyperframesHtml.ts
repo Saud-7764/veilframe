@@ -112,7 +112,7 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
   </style>
 </head>
 <body>
-  <div id="root" data-composition-id="veilframe-main" data-width="${width}" data-height="${height}" data-duration="${totalDuration.toFixed(3)}">
+  <div id="root" data-composition-id="veilcut-main" data-width="${width}" data-height="${height}" data-duration="${totalDuration.toFixed(3)}">
 ${sceneMarkup}
     <div id="bar"></div>
   </div>
@@ -146,7 +146,7 @@ ${sceneMarkup}
       }
 
       window.__timelines = window.__timelines || {};
-      window.__timelines['veilframe-main'] = { seek: seek };
+      window.__timelines['veilcut-main'] = { seek: seek };
 
       function tick(now) {
         if (!playing) return;

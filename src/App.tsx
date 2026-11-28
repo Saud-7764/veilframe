@@ -24,7 +24,7 @@ import type {
 
 const INITIAL_GRAPH: SceneGraph = {
   version: 1,
-  title: 'VeilFrame Preview',
+  title: 'VeilCut Preview',
   palette: 'obsidian-cyan',
   aspectRatio: '16:9',
   scenes: [
@@ -233,7 +233,7 @@ export function App() {
         onProgress: setExportProgress,
         signal: controller.signal,
       });
-      downloadBlob(res.blob, `veilframe-export.${res.ext}`);
+      downloadBlob(res.blob, `veilcut-export.${res.ext}`);
       setExportStatus(
         `Exported ${res.ext.toUpperCase()} (${(res.blob.size / 1024).toFixed(0)} KB)`
       );
@@ -251,7 +251,7 @@ export function App() {
 
   const handleExportHtml = () => {
     const html = buildHyperframesHtml(displayGraph);
-    downloadBlob(new Blob([html], { type: 'text/html' }), 'veilframe-composition.html');
+    downloadBlob(new Blob([html], { type: 'text/html' }), 'veilcut-composition.html');
     setExportStatus('Exported standalone HyperFrames .html');
   };
 
@@ -261,7 +261,7 @@ export function App() {
         <div className="flex items-center gap-2.5">
           <Shield className="h-5 w-5 text-sky-600 dark:text-cyan-400" aria-hidden="true" />
           <div>
-            <h1 className="text-base font-bold leading-tight">VeilFrame</h1>
+            <h1 className="text-base font-bold leading-tight">VeilCut</h1>
             <p className="text-[11px] text-[var(--vf-muted)]">
               Zero-Leak Hybrid Motion Studio · Firebase AI Logic + Chrome Gemini Nano
             </p>

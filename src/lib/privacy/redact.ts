@@ -11,7 +11,7 @@ import {
 } from '../../types/scene';
 import { detectNanoAvailability, getAiClient } from '../firebase';
 
-const VAULT_STORAGE_KEY = 'veilframe:vault:v1';
+const VAULT_STORAGE_KEY = 'veilcut:vault:v1';
 
 const REDACT_JSON_SCHEMA = {
   type: 'object',

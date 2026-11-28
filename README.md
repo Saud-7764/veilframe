@@ -1,8 +1,8 @@
-# VeilFrame — Zero-Leak Hybrid Motion Studio
+# VeilCut — Zero-Leak Hybrid Motion Studio
 
 Built for **Google #BuildHybridAI 2026 (Web Track)**.
 
-VeilFrame turns confidential launch notes into 60fps kinetic motion-graphics MP4 videos **without leaking raw secrets to cloud LLMs or using render servers**.
+VeilCut turns confidential launch notes into 60fps kinetic motion-graphics MP4 videos **without leaking raw secrets to cloud LLMs or using render servers**.
 
 ## Hybrid AI Architecture
 1. **Local Privacy Guard (`InferenceMode.ONLY_ON_DEVICE` + Regex Pre-Pass):** Chrome Gemini Nano + deterministic regex mask sensitive metrics, revenue, emails, URLs, client names, and product names into indexed semantic tokens (`{{PRODUCT_1}}`, `{{REVENUE_1}}`) **before** any network call. Never falls back to Cloud.

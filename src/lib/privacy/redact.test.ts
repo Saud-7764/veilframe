@@ -61,7 +61,7 @@ describe('redactLocally & vault', () => {
   });
 
   it('returns [] cleanly on corrupt localStorage JSON', () => {
-    localStorage.setItem('veilframe:vault:v1', '{not-valid-json');
+    localStorage.setItem('veilcut:vault:v1', '{not-valid-json');
     expect(loadVaultEntries()).toEqual([]);
   });
 });
