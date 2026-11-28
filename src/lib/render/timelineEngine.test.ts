@@ -29,10 +29,13 @@ describe('timelineEngine, canvasRenderer & hyperframesHtml', () => {
     const s0 = evaluateRenderState(GRAPH, 0);
     expect(s0.sceneIndex).toBe(0);
     expect(s0.opacity).toBe(1);
+    expect(s0.headlineProgress).toBe(1);
+    expect(s0.chartProgress).toBe(1);
 
     const s1 = evaluateRenderState(GRAPH, 3.0);
     expect(s1.sceneIndex).toBe(1);
     expect(s1.metricProgress).toBe(1);
+    expect(s1.chartProgress).toBe(1);
 
     // Backward seek remains order-independent
     const back = evaluateRenderState(GRAPH, 0.8);

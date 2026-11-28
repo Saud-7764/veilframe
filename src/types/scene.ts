@@ -137,10 +137,17 @@ export interface TelemetryEvent {
 
 export interface SceneRenderState {
   sceneIndex: number;
+  globalTime: number;
   localProgress: number;
   opacity: number;
   translateY: number;
+  translateX: number;
   scale: number;
   metricProgress: number;
   accentPulse: number;
+  kickerProgress: number;
+  headlineProgress: number;
+  bodyProgress: number;
+  ctaProgress: number;
+  chartProgress: number;
 }
