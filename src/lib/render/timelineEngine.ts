@@ -101,18 +101,17 @@ export function evaluateRenderState(graph: SceneGraph, timeSec: number): SceneRe
 
   if (localT < enterDur && enterDur > 0) {
     const p = clamp01(easeFn(localT / enterDur));
-    const minOpacity = active.index === 0 ? 0.45 : 0.2;
-    const hookBeat = active.index === 0 ? Math.sin(clamp01(localT / 0.35) * Math.PI) : 0;
+    const minOpacity = active.index === 0 ? 0.55 : 0.25;
     return {
       sceneIndex: active.index,
       globalTime: clampedT,
       localProgress,
       opacity: minOpacity + (1 - minOpacity) * p,
-      translateY: 16 * (1 - p),
-      translateX: active.index % 2 === 1 ? 24 * (1 - p) : 0,
-      scale: 0.97 + 0.03 * p + 0.03 * hookBeat,
+      translateY: 10 * (1 - p),
+      translateX: 0,
+      scale: 0.985 + 0.015 * p,
       metricProgress: chartProgress,
-      accentPulse: clamp01(p + 0.5 * hookBeat),
+      accentPulse: p,
       kickerProgress,
       headlineProgress,
       bodyProgress,
@@ -128,9 +127,9 @@ export function evaluateRenderState(graph: SceneGraph, timeSec: number): SceneRe
       globalTime: clampedT,
       localProgress,
       opacity: Math.max(0, 1 - exitP),
-      translateY: -12 * exitP,
-      translateX: active.index % 2 === 0 ? -28 * exitP : 0,
-      scale: 1 + 0.025 * exitP,
+      translateY: -8 * exitP,
+      translateX: 0,
+      scale: 1,
       metricProgress: 1,
       accentPulse: 0.25 * (1 - exitP),
       kickerProgress: 1,
