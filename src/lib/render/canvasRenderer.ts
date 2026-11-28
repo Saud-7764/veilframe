@@ -104,7 +104,9 @@ function drawLinesStaggered(
   lineHeight: number,
   progress: number,
   align: CanvasTextAlign = 'left',
-  baseAlpha = 1
+  baseAlpha = 1,
+  clipMask = true,
+  clipWidth = 2000
 ): number {
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
@@ -112,11 +114,18 @@ function drawLinesStaggered(
   const n = Math.max(1, lines.length);
 
   lines.forEach((line, i) => {
-    const lineStart = (i / n) * 0.25;
-    const lineP = Math.max(0, Math.min(1, (progress - lineStart) / Math.max(0.3, 1 - lineStart)));
+    const lineStart = (i / n) * 0.22;
+    const lineP = Math.max(0, Math.min(1, (progress - lineStart) / Math.max(0.28, 1 - lineStart)));
     ctx.save();
+    if (clipMask) {
+      const clipX = align === 'center' ? x - clipWidth / 2 : x - 8;
+      ctx.beginPath();
+      ctx.rect(clipX, y - 4, clipWidth + 16, lineHeight + 6);
+      ctx.clip();
+    }
     ctx.globalAlpha = baseAlpha * lineP;
-    ctx.fillText(line, x, y + (1 - lineP) * 10);
+    const offset = (1 - lineP) * Math.min(lineHeight * 0.72, 28);
+    ctx.fillText(line, x, y + offset);
     ctx.restore();
     y += lineHeight;
   });
@@ -125,23 +134,66 @@ function drawLinesStaggered(
 }
 
 /**
- * Quiet editorial canvas background with subtle safe-frame hairline (no glowing blobs/neon grids)
+ * Editorial studio backdrop: calibrated vignette, precision grid marks, and corner crop ticks
  */
 function drawBackgroundLayer(
   ctx: CanvasRenderingContext2D,
   palette: PaletteTokens,
+  state: SceneRenderState,
   width: number,
   height: number
 ) {
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, width, height);
 
+  // Subtle traveling key-light radial gradient (calibrated low alpha, zero neon blobs)
+  const driftX = width * (0.28 + 0.44 * ((state.sceneIndex + state.localProgress) / 4));
+  const driftY = height * (state.sceneIndex % 2 === 0 ? 0.24 : 0.72);
+  const grad = ctx.createRadialGradient(driftX, driftY, 0, driftX, driftY, Math.max(width, height) * 0.65);
+  grad.addColorStop(0, `${palette.accent}14`);
+  grad.addColorStop(0.55, `${palette.accent}05`);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle architectural dot matrix across canvas
+  const step = Math.round(Math.min(width, height) * 0.065);
+  ctx.fillStyle = palette.gridStroke;
+  for (let gx = step; gx < width - step * 0.5; gx += step) {
+    for (let gy = step; gy < height - step * 0.5; gy += step) {
+      ctx.fillRect(gx, gy, 1.5, 1.5);
+    }
+  }
+
+  // Precision safe frame + corner registration brackets
   const marginX = Math.round(width * 0.045);
   const marginY = Math.round(height * 0.055);
+  const frameW = width - marginX * 2;
+  const frameH = height - marginY * 2;
   ctx.strokeStyle = palette.gridStroke;
   ctx.lineWidth = 1;
-  roundedRectPath(ctx, marginX, marginY, width - marginX * 2, height - marginY * 2, 12);
+  roundedRectPath(ctx, marginX, marginY, frameW, frameH, 12);
   ctx.stroke();
+
+  const tick = Math.round(Math.min(width, height) * 0.018);
+  ctx.strokeStyle = palette.accent;
+  ctx.globalAlpha = 0.35 + 0.25 * state.accentPulse;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(marginX, marginY + tick);
+  ctx.lineTo(marginX, marginY);
+  ctx.lineTo(marginX + tick, marginY);
+  ctx.moveTo(width - marginX - tick, marginY);
+  ctx.lineTo(width - marginX, marginY);
+  ctx.lineTo(width - marginX, marginY + tick);
+  ctx.moveTo(marginX, height - marginY - tick);
+  ctx.lineTo(marginX, height - marginY);
+  ctx.lineTo(marginX + tick, height - marginY);
+  ctx.moveTo(width - marginX - tick, height - marginY);
+  ctx.lineTo(width - marginX, height - marginY);
+  ctx.lineTo(width - marginX, height - marginY - tick);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 export function formatAnimatedMetric(raw: string, progress: number): string {
@@ -164,6 +216,87 @@ export function formatAnimatedMetric(raw: string, progress: number): string {
   return `${prefix}${formatted}${suffix}`;
 }
 
+function drawAnimatedChart(
+  ctx: CanvasRenderingContext2D,
+  values: number[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  progress: number,
+  palette: PaletteTokens,
+  scaleFactor: number
+) {
+  if (values.length < 3) return;
+  ctx.save();
+
+  // Chart card surface
+  ctx.fillStyle = palette.surface;
+  roundedRectPath(ctx, x, y, w, h, Math.round(14 * scaleFactor));
+  ctx.fill();
+  ctx.strokeStyle = palette.gridStroke;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const pad = Math.round(24 * scaleFactor);
+  const innerX = x + pad;
+  const innerY = y + pad;
+  const innerW = w - pad * 2;
+  const innerH = h - pad * 2;
+
+  // Baseline & mid guide
+  ctx.strokeStyle = palette.gridStroke;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(innerX, innerY + innerH);
+  ctx.lineTo(innerX + innerW, innerY + innerH);
+  ctx.moveTo(innerX, innerY + innerH * 0.5);
+  ctx.lineTo(innerX + innerW, innerY + innerH * 0.5);
+  ctx.stroke();
+
+  const n = values.length;
+  const gap = Math.round(12 * scaleFactor);
+  const barW = Math.max(8, (innerW - gap * (n - 1)) / n);
+  const pts: Array<{ px: number; py: number }> = [];
+
+  values.forEach((rawVal, i) => {
+    const start = (i / n) * 0.35;
+    const p = Math.max(0, Math.min(1, (progress - start) / Math.max(0.25, 1 - start)));
+    const val = Math.max(4, Math.min(100, rawVal));
+    const barH = Math.max(4, (val / 100) * (innerH * 0.86) * p);
+    const bx = innerX + i * (barW + gap);
+    const by = innerY + innerH - barH;
+    const isPeak = i === n - 1;
+
+    ctx.fillStyle = isPeak ? palette.accent : `${palette.accent}55`;
+    roundedRectPath(ctx, bx, by, barW, barH, Math.round(6 * scaleFactor));
+    ctx.fill();
+    pts.push({ px: bx + barW / 2, py: by });
+  });
+
+  // Kinetic trend polyline overlay + peak pulse node
+  if (pts.length >= 2 && progress > 0.15) {
+    ctx.strokeStyle = palette.textPrimary;
+    ctx.globalAlpha = 0.7 * Math.min(1, progress * 1.2);
+    ctx.lineWidth = Math.max(1.5, 2 * scaleFactor);
+    ctx.beginPath();
+    pts.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.px, pt.py);
+      else ctx.lineTo(pt.px, pt.py);
+    });
+    ctx.stroke();
+
+    const peak = pts[pts.length - 1];
+    ctx.fillStyle = palette.accent;
+    ctx.globalAlpha = Math.min(1, progress * 1.2);
+    ctx.beginPath();
+    ctx.arc(peak.px, peak.py, Math.max(3.5, 4.5 * scaleFactor), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawSceneContent(
   ctx: CanvasRenderingContext2D,
   scene: SceneNode,
@@ -173,7 +306,7 @@ function drawSceneContent(
   height: number
 ) {
   const isVertical = height > width;
-  const padX = Math.round(width * 0.09);
+  const padX = Math.round(width * 0.085);
   const contentW = width - padX * 2;
   const scaleFactor = isVertical ? width / 1080 : width / 1280;
 
@@ -181,26 +314,33 @@ function drawSceneContent(
   ctx.globalAlpha = Math.max(0, Math.min(1, state.opacity));
   const cx = width / 2;
   const cy = height / 2;
+  const cameraDriftScale = state.scale * (1 + (1 - state.localProgress) * 0.012);
   ctx.translate(cx + state.translateX * scaleFactor, cy + state.translateY * scaleFactor);
-  ctx.scale(state.scale, state.scale);
+  ctx.scale(cameraDriftScale, cameraDriftScale);
   ctx.translate(-cx, -cy);
 
+  const hasChart = scene.template === 'metric' && Array.isArray(scene.chartData) && scene.chartData.length >= 3;
+  const isSplitMetric = hasChart && !isVertical;
   const isCentered = scene.template === 'hook' || scene.template === 'cta';
   const align: CanvasTextAlign = isCentered ? 'center' : 'left';
   const anchorX = isCentered
     ? cx
     : scene.template === 'card'
-      ? padX + Math.round(44 * scaleFactor)
+      ? padX + Math.round(40 * scaleFactor)
       : padX;
   const textMaxW =
-    scene.template === 'card' ? contentW - Math.round(88 * scaleFactor) : contentW;
+    scene.template === 'card'
+      ? contentW - Math.round(80 * scaleFactor)
+      : isSplitMetric
+        ? Math.round(contentW * 0.52)
+        : contentW;
 
-  const baseTop = Math.round(height * (isVertical ? 0.27 : 0.21));
+  const baseTop = Math.round(height * (isVertical ? 0.22 : 0.19));
 
-  // Card template: quiet raised surface with 1px hairline border (no neon stroke/stripe)
+  // Card template: raised surface with subtle hairline + top accent hairline reveal
   if (scene.template === 'card') {
-    const cardY = Math.round(height * (isVertical ? 0.22 : 0.16));
-    const cardH = Math.round(height * (isVertical ? 0.56 : 0.68));
+    const cardY = Math.round(height * (isVertical ? 0.18 : 0.15));
+    const cardH = Math.round(height * (isVertical ? 0.64 : 0.7));
     ctx.fillStyle = palette.surface;
     roundedRectPath(ctx, padX, cardY, contentW, cardH, Math.round(16 * scaleFactor));
     ctx.fill();
@@ -208,11 +348,22 @@ function drawSceneContent(
     ctx.strokeStyle = palette.gridStroke;
     ctx.lineWidth = 1;
     ctx.stroke();
+
+    ctx.fillStyle = palette.accent;
+    roundedRectPath(
+      ctx,
+      padX + Math.round(28 * scaleFactor),
+      cardY,
+      Math.max(24, Math.round((contentW - Math.round(56 * scaleFactor)) * state.kickerProgress)),
+      2,
+      1
+    );
+    ctx.fill();
   }
 
   let cursorY = baseTop;
 
-  // Sentence-case kicker in muted secondary tone (no screaming uppercase)
+  // Kicker pill eyebrow
   const kickerText =
     scene.kicker.charAt(0).toUpperCase() + scene.kicker.slice(1).toLowerCase();
   const kickerFit = fitText(
@@ -220,24 +371,28 @@ function drawSceneContent(
     kickerText,
     textMaxW,
     1,
-    Math.round(17 * scaleFactor),
+    Math.round(16 * scaleFactor),
     Math.round(13 * scaleFactor),
     '500'
   );
-  ctx.fillStyle = palette.accent;
-  cursorY = drawLinesStaggered(
-    ctx,
-    kickerFit.lines,
-    anchorX,
-    cursorY,
-    Math.round(kickerFit.fontSize * 1.4),
-    state.kickerProgress,
-    align,
-    state.opacity
-  );
-  cursorY += Math.round(14 * scaleFactor);
+  if (kickerFit.lines.length > 0) {
+    ctx.fillStyle = palette.accent;
+    cursorY = drawLinesStaggered(
+      ctx,
+      kickerFit.lines,
+      anchorX,
+      cursorY,
+      Math.round(kickerFit.fontSize * 1.4),
+      state.kickerProgress,
+      align,
+      state.opacity,
+      true,
+      textMaxW
+    );
+    cursorY += Math.round(14 * scaleFactor);
+  }
 
-  // Metric template: large editorial figure + clean progress bar + metricLabel (only when metricValue is set)
+  // Metric template: large counter + rule + optional split animated trend chart
   if (scene.template === 'metric' && scene.metricValue) {
     const animatedMetric = formatAnimatedMetric(scene.metricValue, state.metricProgress);
     const metricFit = fitText(
@@ -245,8 +400,8 @@ function drawSceneContent(
       animatedMetric,
       textMaxW,
       1,
-      Math.round((isVertical ? 104 : 96) * scaleFactor),
-      Math.round(40 * scaleFactor),
+      Math.round((isVertical ? 104 : 88) * scaleFactor),
+      Math.round(38 * scaleFactor),
       '600'
     );
     ctx.fillStyle = palette.textPrimary;
@@ -256,13 +411,14 @@ function drawSceneContent(
       anchorX,
       cursorY,
       Math.round(metricFit.fontSize * 1.08),
-      Math.max(0.2, state.chartProgress),
+      Math.max(0.25, state.chartProgress),
       align,
-      state.opacity
+      state.opacity,
+      true,
+      textMaxW
     );
 
-    // Single crisp accent rule under metric
-    const ruleW = Math.round(Math.min(260 * scaleFactor, textMaxW * 0.45));
+    const ruleW = Math.round(Math.min(240 * scaleFactor, textMaxW * 0.55));
     const ruleH = Math.max(3, Math.round(3 * scaleFactor));
     ctx.fillStyle = palette.gridStroke;
     roundedRectPath(ctx, anchorX, cursorY + Math.round(8 * scaleFactor), ruleW, ruleH, 2);
@@ -285,7 +441,7 @@ function drawSceneContent(
         scene.metricLabel,
         textMaxW,
         1,
-        Math.round(20 * scaleFactor),
+        Math.round(19 * scaleFactor),
         Math.round(14 * scaleFactor),
         '400'
       );
@@ -298,16 +454,18 @@ function drawSceneContent(
         Math.round(labelFit.fontSize * 1.3),
         state.headlineProgress,
         align,
-        state.opacity
+        state.opacity,
+        true,
+        textMaxW
       );
     }
 
-    cursorY += Math.round(16 * scaleFactor);
+    cursorY += Math.round(14 * scaleFactor);
   }
 
-  // Headline (weight 500–600, calm size hierarchy)
+  // Headline (masked kinetic line reveal)
   if (scene.headline.trim()) {
-    const headStart = Math.round((scene.template === 'hook' ? 68 : 48) * scaleFactor);
+    const headStart = Math.round((scene.template === 'hook' ? 68 : 44) * scaleFactor);
     const headFit = fitText(
       ctx,
       scene.headline,
@@ -326,44 +484,109 @@ function drawSceneContent(
       Math.round(headFit.fontSize * 1.14),
       state.headlineProgress,
       align,
-      state.opacity
+      state.opacity,
+      true,
+      textMaxW
     );
-    cursorY += Math.round(16 * scaleFactor);
+    cursorY += Math.round(14 * scaleFactor);
   }
 
-  // Body (clean, calm lines without karaoke underline spam)
+  // Body (masked reveal)
   const bodyFit = fitText(
     ctx,
     scene.body,
     textMaxW,
     isVertical ? 5 : 3,
-    Math.round(24 * scaleFactor),
+    Math.round(23 * scaleFactor),
     Math.round(15 * scaleFactor),
     '400'
   );
-  ctx.fillStyle = palette.textMuted;
-  cursorY = drawLinesStaggered(
-    ctx,
-    bodyFit.lines,
-    anchorX,
-    cursorY,
-    Math.round(bodyFit.fontSize * 1.4),
-    state.bodyProgress,
-    align,
-    state.opacity
-  );
+  if (bodyFit.lines.length > 0) {
+    ctx.fillStyle = palette.textMuted;
+    cursorY = drawLinesStaggered(
+      ctx,
+      bodyFit.lines,
+      anchorX,
+      cursorY,
+      Math.round(bodyFit.fontSize * 1.4),
+      state.bodyProgress,
+      align,
+      state.opacity,
+      true,
+      textMaxW
+    );
+  }
 
-  // Subtle accent rule for hook
+  // Animated chart column for Metric scene
+  if (hasChart && scene.chartData) {
+    if (isSplitMetric) {
+      const chartX = padX + Math.round(contentW * 0.56);
+      const chartW = contentW - Math.round(contentW * 0.56);
+      const chartH = Math.round(height * 0.5);
+      const chartY = Math.round((height - chartH) / 2);
+      drawAnimatedChart(ctx, scene.chartData, chartX, chartY, chartW, chartH, state.chartProgress, palette, scaleFactor);
+    } else {
+      const chartY = cursorY + Math.round(26 * scaleFactor);
+      const chartH = Math.round(height * 0.22);
+      drawAnimatedChart(ctx, scene.chartData, padX, chartY, contentW, chartH, state.chartProgress, palette, scaleFactor);
+    }
+  }
+
+  // Staggered kinetic highlight pills on Card scene
+  if (scene.template === 'card' && scene.bullets && scene.bullets.length > 0) {
+    let rowY = cursorY + Math.round(24 * scaleFactor);
+    const rowH = Math.round(44 * scaleFactor);
+    const rowGap = Math.round(10 * scaleFactor);
+    const items = scene.bullets.slice(0, 3);
+    items.forEach((bullet, idx) => {
+      const itemStart = idx * 0.16;
+      const itemP = Math.max(0, Math.min(1, (state.bodyProgress - itemStart) / Math.max(0.3, 1 - itemStart)));
+      ctx.save();
+      ctx.globalAlpha = state.opacity * itemP;
+      const slideX = (1 - itemP) * Math.round(18 * scaleFactor);
+
+      ctx.fillStyle = palette.bg;
+      roundedRectPath(ctx, anchorX + slideX, rowY, textMaxW, rowH, Math.round(9 * scaleFactor));
+      ctx.fill();
+      ctx.strokeStyle = palette.gridStroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = `500 ${Math.round(13 * scaleFactor)}px ${MONO_STACK}`;
+      ctx.fillStyle = palette.accent;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`0${idx + 1}`, anchorX + slideX + Math.round(14 * scaleFactor), rowY + rowH / 2);
+
+      const bulletFit = fitText(
+        ctx,
+        bullet,
+        textMaxW - Math.round(64 * scaleFactor),
+        1,
+        Math.round(17 * scaleFactor),
+        Math.round(13 * scaleFactor),
+        '500'
+      );
+      ctx.font = `500 ${bulletFit.fontSize}px ${FONT_STACK}`;
+      ctx.fillStyle = palette.textPrimary;
+      ctx.fillText(bulletFit.lines[0] ?? bullet, anchorX + slideX + Math.round(48 * scaleFactor), rowY + rowH / 2);
+      ctx.restore();
+      rowY += rowH + rowGap;
+    });
+  }
+
+  // Expanding geometric horizontal rule + flank ticks on Hook scene
   if (scene.template === 'hook') {
-    const fullW = Math.round(84 * scaleFactor);
-    const barW = Math.max(8, Math.round(fullW * state.headlineProgress));
+    const fullW = Math.round(140 * scaleFactor);
+    const barW = Math.max(12, Math.round(fullW * state.headlineProgress));
     const barH = Math.max(2, Math.round(2.5 * scaleFactor));
+    const ruleY = cursorY + Math.round(26 * scaleFactor);
     ctx.fillStyle = palette.accent;
-    roundedRectPath(ctx, cx - barW / 2, cursorY + Math.round(24 * scaleFactor), barW, barH, 2);
+    roundedRectPath(ctx, cx - barW / 2, ruleY, barW, barH, 2);
     ctx.fill();
   }
 
-  // Quiet primary button for CTA (no neon pill)
+  // Framing button for CTA
   if (scene.template === 'cta' && scene.ctaLabel) {
     cursorY += Math.round(28 * scaleFactor);
     const ctaFit = fitText(
@@ -380,7 +603,7 @@ function drawSceneContent(
     const textW = ctx.measureText(label).width;
     const btnW = Math.min(textMaxW, textW + Math.round(48 * scaleFactor));
     const btnH = Math.round(48 * scaleFactor);
-    const ctaScale = 0.96 + 0.04 * state.ctaProgress;
+    const ctaScale = 0.94 + 0.06 * state.ctaProgress;
 
     ctx.save();
     ctx.globalAlpha = state.opacity * state.ctaProgress;
@@ -400,7 +623,7 @@ function drawSceneContent(
 }
 
 /**
- * Quiet monospace scene index + subtle hairline progress bar
+ * Studio HUD: privacy state indicator + timecode + scene index + timeline hairline
  */
 function drawForegroundHud(
   ctx: CanvasRenderingContext2D,
@@ -413,13 +636,21 @@ function drawForegroundHud(
   const scaleFactor = height > width ? width / 1080 : width / 1280;
   const padX = Math.round(width * 0.065);
   const padY = Math.round(height * 0.08);
+  const hasCloudTokens = graph.scenes.some((s) =>
+    /\{\{[A-Z]+_\d+\}\}/.test(`${s.headline} ${s.body} ${s.metricValue ?? ''} ${s.ctaLabel ?? ''}`)
+  );
 
-  const badgeText = `${state.sceneIndex + 1} / ${graph.scenes.length}`;
   ctx.save();
-  ctx.font = `400 ${Math.round(14 * scaleFactor)}px ${MONO_STACK}`;
+  ctx.font = `500 ${Math.round(12 * scaleFactor)}px ${MONO_STACK}`;
+  ctx.fillStyle = hasCloudTokens ? palette.accent : palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(hasCloudTokens ? 'CLOUD PAYLOAD · TOKENIZED' : `${state.globalTime.toFixed(2)}s`, padX, padY);
+
+  const badgeText = `0${state.sceneIndex + 1} / 0${graph.scenes.length}`;
+  ctx.font = `400 ${Math.round(13 * scaleFactor)}px ${MONO_STACK}`;
   ctx.fillStyle = palette.textMuted;
   ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
   ctx.fillText(badgeText, width - padX, padY);
   ctx.restore();
 
@@ -439,7 +670,7 @@ export function renderSceneAtTime(
   height: number
 ) {
   const palette = PALETTES[graph.palette];
-  drawBackgroundLayer(ctx, palette, width, height);
+  drawBackgroundLayer(ctx, palette, state, width, height);
   const scene = graph.scenes[state.sceneIndex] ?? graph.scenes[0];
   drawSceneContent(ctx, scene, state, palette, width, height);
   drawForegroundHud(ctx, graph, state, palette, width, height);

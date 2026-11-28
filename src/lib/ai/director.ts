@@ -54,10 +54,12 @@ const sceneNodeFirebaseSchema = Schema.object({
     metricValue: Schema.string(),
     metricLabel: Schema.string(),
     ctaLabel: Schema.string(),
+    chartData: Schema.array({ items: Schema.number(), minItems: 3, maxItems: 6 }),
+    bullets: Schema.array({ items: Schema.string(), maxItems: 3 }),
     durationSec: Schema.number(),
     easing: Schema.enumString({ enum: [...EASING_IDS] }),
   },
-  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel'],
+  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel', 'chartData', 'bullets'],
 });
 
 const sceneGraphFirebaseSchema = Schema.object({
@@ -88,6 +90,19 @@ function normalizeRawGraph(
   const scenes = rawScenes.map((item, idx) => {
     const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
     const dur = typeof s.durationSec === 'number' && Number.isFinite(s.durationSec) ? s.durationSec : 3.0;
+    const rawChart = Array.isArray(s.chartData)
+      ? s.chartData
+          .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+          .slice(0, 6)
+          .map((n) => Math.max(0, Math.min(100, Math.round(n))))
+      : undefined;
+    const rawBullets = Array.isArray(s.bullets)
+      ? s.bullets
+          .map((b) => cleanStr(b, 56))
+          .filter(Boolean)
+          .slice(0, 3)
+      : undefined;
+
     return {
       ...s,
       id: typeof s.id === 'string' && s.id ? s.id : `scene-${idx + 1}`,
@@ -97,6 +112,8 @@ function normalizeRawGraph(
       metricValue: s.metricValue !== undefined ? cleanStr(s.metricValue, 32) : undefined,
       metricLabel: s.metricLabel !== undefined ? cleanStr(s.metricLabel, 48) : undefined,
       ctaLabel: s.ctaLabel !== undefined ? cleanStr(s.ctaLabel, 28) : undefined,
+      chartData: rawChart && rawChart.length >= 3 ? rawChart : undefined,
+      bullets: rawBullets && rawBullets.length > 0 ? rawBullets : undefined,
       durationSec: Math.min(8.0, Math.max(1.5, dur)),
     };
   });
@@ -171,6 +188,7 @@ function buildSceneFromSlideDraft(
       )?.[0];
     if (figureInSlide) {
       node.metricValue = safeTokenSlice(figureInSlide, 32);
+      node.chartData = [26, 42, 61, 79, 100];
       if (cleanTitle === figureInSlide) {
         node.headline = '';
       }
@@ -254,6 +272,7 @@ export function buildFallbackStoryboard(
       headline: 'Verified Traction',
       metricValue: metricTok,
       metricLabel: `Tracked in ${dateOrSecond}`,
+      chartData: [24, 39, 58, 77, 100],
       body: `Momentum validated with ${clientTok}.`,
       durationSec: 3.5,
       easing: 'power3.inOut',
@@ -264,6 +283,11 @@ export function buildFallbackStoryboard(
       kicker: 'STRATEGIC ROLLOUT',
       headline: `Adoption Across ${clientTok}`,
       body: detailSentence,
+      bullets: [
+        safeTokenSlice(`Lead asset: ${productTok}`, 56),
+        safeTokenSlice(`Key metric: ${metricTok}`, 56),
+        safeTokenSlice(`Rollout window: ${dateOrSecond}`, 56),
+      ].filter(Boolean),
       durationSec: 3.0,
       easing: 'power2.out',
     },
@@ -347,12 +371,16 @@ export async function choreographVideo(params: {
       ? [
           '- Map Slide 1..4 strictly to scenes[0]..scenes[3] in order: put Slide title into headline and Slide subtitle into body.',
           '- Use ONLY wording and {{...}} tokens from that slide; NEVER invent extra company names, metrics, or filler text; leave empty fields as "".',
+          '- For scenes[1] (metric), provide metricValue and a 5-point rising chartData array [0..100] ONLY when Slide 2 includes a number/metric token.',
           `Slide 1 (hook): title="${anonymizedSlides[0].title || ''}" | subtitle="${anonymizedSlides[0].subtitle || ''}"`,
           `Slide 2 (metric): title="${anonymizedSlides[1].title || ''}" | subtitle="${anonymizedSlides[1].subtitle || ''}"`,
           `Slide 3 (card): title="${anonymizedSlides[2].title || ''}" | subtitle="${anonymizedSlides[2].subtitle || ''}"`,
           `Slide 4 (cta): title="${anonymizedSlides[3].title || ''}" | subtitle="${anonymizedSlides[3].subtitle || ''}"`,
         ]
-      : [`Anonymized brief: ${anonymizedText}`];
+      : [
+          '- Design dynamic motion-graphics scenes: include metricValue + metricLabel + a 5-number chartData trend (0..100) for scene 2 (metric), and up to 3 crisp bullets for scene 3 (card).',
+          `Anonymized brief: ${anonymizedText}`,
+        ];
 
     const prompt = [
       'Design a crisp 4-scene kinetic motion-graphics video JSON from this ANONYMIZED brief.',

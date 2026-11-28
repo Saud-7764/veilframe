@@ -1,5 +1,5 @@
 import { ShieldCheck, Film, Lock, Eye, EyeOff } from 'lucide-react';
-import type { RedactionResult, SlideDrafts, VaultEntry } from '../types/scene';
+import type { InputMode, RedactionResult, SlideDrafts, VaultEntry } from '../types/scene';
 
 export const EMPTY_SLIDE_DRAFTS: SlideDrafts = [
   { title: '', subtitle: '' },
@@ -15,9 +15,8 @@ export const SAMPLE_SLIDE_NOTES: SlideDrafts = [
   { title: 'Executive briefing', subtitle: 'Contact founders@helios-internal.io' },
 ];
 
-export const SAMPLE_CONFIDENTIAL_MEMO = SAMPLE_SLIDE_NOTES.map(
-  (s) => `${s.title} — ${s.subtitle}`
-).join('. ');
+export const SAMPLE_CONFIDENTIAL_MEMO =
+  'Project Helios hits $2.4M ARR in Q4 2026 with 18,400 active teams across Acme Corp and 42% MoM growth. Contact founders@helios-internal.io.';
 
 const SLIDE_META = [
   { label: 'Slide 1 · Hook', titlePh: 'Slide 1 title', subPh: 'Slide 1 subtitle' },
@@ -27,6 +26,10 @@ const SLIDE_META = [
 ] as const;
 
 interface PrivacyPanelProps {
+  inputMode: InputMode;
+  onInputModeChange: (mode: InputMode) => void;
+  briefText: string;
+  onBriefTextChange: (text: string) => void;
   slideDrafts: SlideDrafts;
   onSlideFieldChange: (index: 0 | 1 | 2 | 3, field: 'title' | 'subtitle', value: string) => void;
   onReplaceSlides: (slides: SlideDrafts) => void;
@@ -42,6 +45,10 @@ interface PrivacyPanelProps {
 }
 
 export function PrivacyPanel({
+  inputMode,
+  onInputModeChange,
+  briefText,
+  onBriefTextChange,
   slideDrafts,
   onSlideFieldChange,
   onReplaceSlides,
@@ -55,9 +62,41 @@ export function PrivacyPanel({
   onToggleEntry,
   onGenerate,
 }: PrivacyPanelProps) {
-  const combinedRaw = slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n');
-  const hasAnyText = slideDrafts.some((s) => s.title.trim().length > 0 || s.subtitle.trim().length > 0);
-  const isRedactionFresh = redaction !== null && redaction.rawText === combinedRaw;
+  const activeRaw =
+    inputMode === 'brief'
+      ? briefText
+      : slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n');
+  const hasAnyText =
+    inputMode === 'brief'
+      ? briefText.trim().length > 0
+      : slideDrafts.some((s) => s.title.trim().length > 0 || s.subtitle.trim().length > 0);
+  const isRedactionFresh = redaction !== null && redaction.rawText === activeRaw;
+
+  const handleClear = () => {
+    if (inputMode === 'brief') {
+      onBriefTextChange('');
+    } else {
+      onReplaceSlides([
+        { title: '', subtitle: '' },
+        { title: '', subtitle: '' },
+        { title: '', subtitle: '' },
+        { title: '', subtitle: '' },
+      ]);
+    }
+  };
+
+  const handleLoadSample = () => {
+    if (inputMode === 'brief') {
+      onBriefTextChange(SAMPLE_CONFIDENTIAL_MEMO);
+    } else {
+      onReplaceSlides([
+        { ...SAMPLE_SLIDE_NOTES[0] },
+        { ...SAMPLE_SLIDE_NOTES[1] },
+        { ...SAMPLE_SLIDE_NOTES[2] },
+        { ...SAMPLE_SLIDE_NOTES[3] },
+      ]);
+    }
+  };
 
   return (
     <section aria-label="Privacy guard and notes" className="vf-card flex flex-col gap-4 p-5">
@@ -71,23 +110,51 @@ export function PrivacyPanel({
         </span>
       </div>
 
+      <div
+        role="tablist"
+        aria-label="Input mode"
+        className="grid grid-cols-2 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] p-0.5 text-xs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inputMode === 'brief'}
+          disabled={isBusy}
+          onClick={() => onInputModeChange('brief')}
+          className={`h-7 rounded-md font-medium transition-colors ${
+            inputMode === 'brief'
+              ? 'bg-[var(--vf-surface)] text-[var(--vf-text)] shadow-xs'
+              : 'text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
+          }`}
+        >
+          Auto brief (AI)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inputMode === 'slides'}
+          disabled={isBusy}
+          onClick={() => onInputModeChange('slides')}
+          className={`h-7 rounded-md font-medium transition-colors ${
+            inputMode === 'slides'
+              ? 'bg-[var(--vf-surface)] text-[var(--vf-text)] shadow-xs'
+              : 'text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
+          }`}
+        >
+          4 Slides (Manual)
+        </button>
+      </div>
+
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <span className="text-xs text-[var(--vf-secondary)]">
-            Slide copy (stays on device)
+            {inputMode === 'brief' ? 'Confidential notes (stays on device)' : 'Slide copy (stays on device)'}
           </span>
           <div className="flex items-center gap-3">
             {hasAnyText && (
               <button
                 type="button"
-                onClick={() =>
-                  onReplaceSlides([
-                    { title: '', subtitle: '' },
-                    { title: '', subtitle: '' },
-                    { title: '', subtitle: '' },
-                    { title: '', subtitle: '' },
-                  ])
-                }
+                onClick={handleClear}
                 disabled={isBusy}
                 className="text-xs text-[var(--vf-muted)] hover:text-[var(--vf-text)] disabled:opacity-50"
               >
@@ -96,14 +163,7 @@ export function PrivacyPanel({
             )}
             <button
               type="button"
-              onClick={() =>
-                onReplaceSlides([
-                  { ...SAMPLE_SLIDE_NOTES[0] },
-                  { ...SAMPLE_SLIDE_NOTES[1] },
-                  { ...SAMPLE_SLIDE_NOTES[2] },
-                  { ...SAMPLE_SLIDE_NOTES[3] },
-                ])
-              }
+              onClick={handleLoadSample}
               disabled={isBusy}
               className="text-xs font-medium text-[var(--vf-accent)] hover:underline disabled:opacity-50"
             >
@@ -112,53 +172,67 @@ export function PrivacyPanel({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3">
-          {SLIDE_META.map((meta, i) => {
-            const idx = i as 0 | 1 | 2 | 3;
-            const titleId = `slide-title-${idx + 1}`;
-            const subId = `slide-sub-${idx + 1}`;
-            return (
-              <fieldset
-                key={titleId}
-                className="flex flex-col gap-1.5 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)]/40 p-2.5"
-              >
-                <legend className="px-1 font-mono text-[11px] text-[var(--vf-muted)]">
-                  {meta.label}
-                </legend>
-                <label htmlFor={titleId} className="sr-only">
-                  {meta.label} title
-                </label>
-                <input
-                  id={titleId}
-                  name={`veilcut-slide-${idx + 1}-title`}
-                  type="text"
-                  autoComplete="off"
-                  maxLength={80}
-                  value={slideDrafts[idx].title}
-                  disabled={isBusy}
-                  onChange={(e) => onSlideFieldChange(idx, 'title', e.target.value)}
-                  placeholder={meta.titlePh}
-                  className="h-9 w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 text-sm font-medium text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
-                />
-                <label htmlFor={subId} className="sr-only">
-                  {meta.label} subtitle
-                </label>
-                <textarea
-                  id={subId}
-                  name={`veilcut-slide-${idx + 1}-subtitle`}
-                  autoComplete="off"
-                  rows={2}
-                  maxLength={140}
-                  value={slideDrafts[idx].subtitle}
-                  disabled={isBusy}
-                  onChange={(e) => onSlideFieldChange(idx, 'subtitle', e.target.value)}
-                  placeholder={meta.subPh}
-                  className="w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 py-2 text-xs leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
-                />
-              </fieldset>
-            );
-          })}
-        </div>
+        {inputMode === 'brief' ? (
+          <textarea
+            id="raw-brief"
+            name="veilcut-notes"
+            autoComplete="off"
+            rows={4}
+            value={briefText}
+            disabled={isBusy}
+            onChange={(e) => onBriefTextChange(e.target.value)}
+            placeholder="Paste confidential launch notes, metrics, clients, or emails — Cloud Gemini builds scenes, charts, and bullets without seeing secrets"
+            className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] p-3 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            {SLIDE_META.map((meta, i) => {
+              const idx = i as 0 | 1 | 2 | 3;
+              const titleId = `slide-title-${idx + 1}`;
+              const subId = `slide-sub-${idx + 1}`;
+              return (
+                <fieldset
+                  key={titleId}
+                  className="flex flex-col gap-1.5 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)]/40 p-2.5"
+                >
+                  <legend className="px-1 font-mono text-[11px] text-[var(--vf-muted)]">
+                    {meta.label}
+                  </legend>
+                  <label htmlFor={titleId} className="sr-only">
+                    {meta.label} title
+                  </label>
+                  <input
+                    id={titleId}
+                    name={`veilcut-slide-${idx + 1}-title`}
+                    type="text"
+                    autoComplete="off"
+                    maxLength={80}
+                    value={slideDrafts[idx].title}
+                    disabled={isBusy}
+                    onChange={(e) => onSlideFieldChange(idx, 'title', e.target.value)}
+                    placeholder={meta.titlePh}
+                    className="h-9 w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 text-sm font-medium text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+                  />
+                  <label htmlFor={subId} className="sr-only">
+                    {meta.label} subtitle
+                  </label>
+                  <textarea
+                    id={subId}
+                    name={`veilcut-slide-${idx + 1}-subtitle`}
+                    autoComplete="off"
+                    rows={2}
+                    maxLength={140}
+                    value={slideDrafts[idx].subtitle}
+                    disabled={isBusy}
+                    onChange={(e) => onSlideFieldChange(idx, 'subtitle', e.target.value)}
+                    placeholder={meta.subPh}
+                    className="w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 py-2 text-xs leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+                  />
+                </fieldset>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <button
@@ -220,7 +294,7 @@ export function PrivacyPanel({
               Outbound cloud payload (0 raw secret bytes)
             </summary>
             <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[var(--vf-text)]">
-              {anonymizedSlides
+              {inputMode === 'slides' && anonymizedSlides
                 ? anonymizedSlides
                     .map((s, idx) => {
                       const t = s.title.trim() || '(empty)';

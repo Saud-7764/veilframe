@@ -88,6 +88,8 @@ export const SceneNodeSchema = z.object({
   metricValue: z.string().max(32).optional(),
   metricLabel: z.string().max(48).optional(),
   ctaLabel: z.string().max(28).optional(),
+  chartData: z.array(z.number().min(0).max(100)).min(3).max(6).optional(),
+  bullets: z.array(z.string().max(56)).max(3).optional(),
   durationSec: z.number().min(1.5).max(8.0),
   easing: z.enum(EASING_IDS),
 });
@@ -121,9 +123,13 @@ export const ScenePatchSchema = z.object({
   metricValue: z.string().max(32).optional(),
   metricLabel: z.string().max(48).optional(),
   ctaLabel: z.string().max(28).optional(),
+  chartData: z.array(z.number().min(0).max(100)).min(3).max(6).optional(),
+  bullets: z.array(z.string().max(56)).max(3).optional(),
 });
 
 export type ScenePatch = z.infer<typeof ScenePatchSchema>;
+
+export type InputMode = 'brief' | 'slides';
 
 export interface SlideDraft {
   title: string;

@@ -11,9 +11,17 @@ import {
 
 interface StagePreviewProps {
   graph: SceneGraph;
+  privacyPreviewMode: 'local' | 'cloud';
+  onPrivacyPreviewModeChange: (mode: 'local' | 'cloud') => void;
+  hasVaultTokens: boolean;
 }
 
-export function StagePreview({ graph }: StagePreviewProps) {
+export function StagePreview({
+  graph,
+  privacyPreviewMode,
+  onPrivacyPreviewModeChange,
+  hasVaultTokens,
+}: StagePreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
@@ -269,9 +277,43 @@ export function StagePreview({ graph }: StagePreviewProps) {
             Scene {activeSceneIndex + 1}/4 · {graph.scenes[activeSceneIndex]?.template}
           </span>
         </div>
-        <span className="font-mono text-[12px] tabular-nums text-[var(--vf-secondary)]">
-          {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
-        </span>
+        <div className="flex items-center gap-2.5">
+          {hasVaultTokens && (
+            <div
+              role="group"
+              aria-label="Privacy stage lens"
+              className="inline-flex rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                aria-pressed={privacyPreviewMode === 'local'}
+                onClick={() => onPrivacyPreviewModeChange('local')}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  privacyPreviewMode === 'local'
+                    ? 'bg-[var(--vf-surface)] text-[var(--vf-text)]'
+                    : 'text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
+                }`}
+              >
+                Local view
+              </button>
+              <button
+                type="button"
+                aria-pressed={privacyPreviewMode === 'cloud'}
+                onClick={() => onPrivacyPreviewModeChange('cloud')}
+                className={`rounded px-2 py-0.5 font-mono transition-colors ${
+                  privacyPreviewMode === 'cloud'
+                    ? 'bg-[var(--vf-surface)] text-[var(--vf-accent)]'
+                    : 'text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
+                }`}
+              >
+                Cloud view
+              </button>
+            </div>
+          )}
+          <span className="font-mono text-[12px] tabular-nums text-[var(--vf-secondary)]">
+            {currentTime.toFixed(2)}s / {totalDuration.toFixed(2)}s
+          </span>
+        </div>
       </div>
 
       <div className="flex items-center justify-center rounded-[10px] bg-[#090b10] p-2 overflow-hidden">

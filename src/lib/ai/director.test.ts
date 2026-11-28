@@ -42,6 +42,8 @@ describe('director token validation & offline fallback', () => {
     expect(res.inferenceSource).toBe('LOCAL_RULE');
     expect(res.graph.scenes).toHaveLength(4);
     expect(res.graph.aspectRatio).toBe('9:16');
+    expect(res.graph.scenes[1].chartData?.length).toBeGreaterThanOrEqual(3);
+    expect(res.graph.scenes[2].bullets?.length).toBeGreaterThanOrEqual(1);
     expect(buildFallbackStoryboard('x', metadata, '16:9').scenes[0].headline).toBe('{{PRODUCT_1}}');
   });
 

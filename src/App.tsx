@@ -17,6 +17,7 @@ import {
 } from './lib/privacy/redact';
 import type {
   AspectRatio,
+  InputMode,
   RedactionResult,
   SceneGraph,
   SlideDrafts,
@@ -45,6 +46,7 @@ const INITIAL_GRAPH: SceneGraph = {
       headline: 'Raw secrets uploaded',
       metricValue: '0 KB',
       metricLabel: 'Verified before Cloud call',
+      chartData: [18, 35, 56, 80, 100],
       body: 'Indexed semantic placeholders protect revenue, clients, and dates.',
       durationSec: 3.0,
       easing: 'power3.inOut',
@@ -55,6 +57,11 @@ const INITIAL_GRAPH: SceneGraph = {
       kicker: 'OFFLINE DIRECTOR',
       headline: 'Instant timeline edits',
       body: 'Adjust pacing, palette, and copy locally without network round-trips.',
+      bullets: [
+        'On-device Nano PII vault redacts before network calls',
+        'Cloud Gemini choreographs motion, charts, and bullets',
+        'Browser rehydrates secrets locally into MP4 and HTML',
+      ],
       durationSec: 3.0,
       easing: 'power2.out',
     },
@@ -83,12 +90,15 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function App() {
+  const [inputMode, setInputMode] = useState<InputMode>('brief');
+  const [briefText, setBriefText] = useState('');
   const [slideDrafts, setSlideDrafts] = useState<SlideDrafts>([
     { title: '', subtitle: '' },
     { title: '', subtitle: '' },
     { title: '', subtitle: '' },
     { title: '', subtitle: '' },
   ]);
+  const [privacyPreviewMode, setPrivacyPreviewMode] = useState<'local' | 'cloud'>('local');
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
   const [cloudGraph, setCloudGraph] = useState<SceneGraph>(INITIAL_GRAPH);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
@@ -110,8 +120,11 @@ export function App() {
   const abortRef = useRef<AbortController | null>(null);
   const isBusy = isRedacting || isGenerating || isEditing || isExporting;
   const rawText = useMemo(
-    () => slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n'),
-    [slideDrafts]
+    () =>
+      inputMode === 'brief'
+        ? briefText
+        : slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n'),
+    [inputMode, briefText, slideDrafts]
   );
 
   useEffect(() => {
@@ -119,7 +132,7 @@ export function App() {
   }, []);
 
   const anonymizedSlides = useMemo<SlideDrafts | undefined>(() => {
-    if (!redaction || redaction.rawText !== rawText) return undefined;
+    if (inputMode !== 'slides' || !redaction || redaction.rawText !== rawText) return undefined;
     return slideDrafts.map((s) => ({
       title: rebuildRedactionFromEntries(
         s.title,
@@ -134,13 +147,25 @@ export function App() {
         redaction.latencyMs
       ).anonymizedText,
     })) as SlideDrafts;
-  }, [slideDrafts, redaction, rawText]);
+  }, [inputMode, slideDrafts, redaction, rawText]);
+
+  const hasVaultTokens = useMemo(
+    () =>
+      cloudGraph.scenes.some((s) =>
+        /\{\{[A-Z]+_\d+\}\}/.test(
+          `${s.headline} ${s.body} ${s.metricValue ?? ''} ${s.ctaLabel ?? ''} ${(s.bullets ?? []).join(' ')}`
+        )
+      ),
+    [cloudGraph]
+  );
 
   const displayGraph = useMemo<SceneGraph>(() => {
     const withAspect = { ...cloudGraph, aspectRatio };
-    if (!redaction || redaction.rawText !== rawText) return withAspect;
+    if (privacyPreviewMode === 'cloud' || !redaction || redaction.rawText !== rawText) {
+      return withAspect;
+    }
     return rehydrateSceneGraph(withAspect, redaction.entries);
-  }, [cloudGraph, aspectRatio, redaction, rawText]);
+  }, [cloudGraph, aspectRatio, privacyPreviewMode, redaction, rawText]);
 
   const pushTelemetry = (ev: Omit<TelemetryEvent, 'id' | 'timestamp' | 'rawSecretBytesUploaded'>) => {
     setTelemetry((prev) => [
@@ -152,6 +177,18 @@ export function App() {
       },
       ...prev.slice(0, 19),
     ]);
+  };
+
+  const handleInputModeChange = (nextMode: InputMode) => {
+    setInputMode(nextMode);
+    setRedaction(null);
+  };
+
+  const handleBriefTextChange = (nextText: string) => {
+    setBriefText(nextText);
+    if (redaction && redaction.rawText !== nextText) {
+      setRedaction(null);
+    }
   };
 
   const applySlideDrafts = (nextSlides: SlideDrafts) => {
@@ -215,12 +252,13 @@ export function App() {
     try {
       const res = await choreographVideo({
         anonymizedText: redaction.anonymizedText,
-        anonymizedSlides,
+        anonymizedSlides: inputMode === 'slides' ? anonymizedSlides : undefined,
         metadata: redaction.metadata,
         aspectRatio,
         offlineMode,
       });
       setCloudGraph(res.graph);
+      setPrivacyPreviewMode('local');
       pushTelemetry({
         step: 'choreograph',
         inferenceSource: res.inferenceSource,
@@ -354,6 +392,10 @@ export function App() {
       <main className="mx-auto w-full max-w-[1440px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
         <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col gap-5">
           <PrivacyPanel
+            inputMode={inputMode}
+            onInputModeChange={handleInputModeChange}
+            briefText={briefText}
+            onBriefTextChange={handleBriefTextChange}
             slideDrafts={slideDrafts}
             onSlideFieldChange={handleSlideFieldChange}
             onReplaceSlides={applySlideDrafts}
@@ -377,7 +419,12 @@ export function App() {
         </div>
 
         <div className="order-1 lg:order-2 lg:col-span-7 flex flex-col gap-5">
-          <StagePreview graph={displayGraph} />
+          <StagePreview
+            graph={displayGraph}
+            privacyPreviewMode={privacyPreviewMode}
+            onPrivacyPreviewModeChange={setPrivacyPreviewMode}
+            hasVaultTokens={hasVaultTokens}
+          />
           <ExportBar
             aspectRatio={aspectRatio}
             onAspectRatioChange={setAspectRatio}
