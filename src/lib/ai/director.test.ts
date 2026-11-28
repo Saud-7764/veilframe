@@ -52,26 +52,34 @@ describe('director token validation & offline fallback', () => {
     expect(fb.scenes[0].body).not.toMatch(/\{\{[^}]*$/);
   });
 
-  it('maps dedicated per-slide inputs 1:1 without inventing boilerplate', async () => {
-    const slides: [string, string, string, string] = [
-      'First slide text only',
-      'Plain update on second slide',
-      '',
-      'Reach out anytime',
+  it('maps dedicated per-slide title and subtitle inputs 1:1 without inventing boilerplate', async () => {
+    const slides = [
+      { title: 'First slide title', subtitle: 'First slide subtitle' },
+      { title: 'Plain stat title', subtitle: 'Second slide subtitle' },
+      { title: '', subtitle: '' },
+      { title: 'Reach out anytime', subtitle: 'Direct team reply' },
+    ] as [
+      { title: string; subtitle: string },
+      { title: string; subtitle: string },
+      { title: string; subtitle: string },
+      { title: string; subtitle: string },
     ];
     const res = await choreographVideo({
-      anonymizedText: slides.join('\n'),
+      anonymizedText: slides.map((s) => `${s.title}\n${s.subtitle}`).join('\n'),
       anonymizedSlides: slides,
       metadata: [],
       aspectRatio: '16:9',
       offlineMode: true,
     });
-    expect(res.graph.scenes[0].headline).toBe('First slide text only');
-    expect(res.graph.scenes[1].headline).toBe('Plain update on second slide');
+    expect(res.graph.scenes[0].headline).toBe('First slide title');
+    expect(res.graph.scenes[0].body).toBe('First slide subtitle');
+    expect(res.graph.scenes[1].headline).toBe('Plain stat title');
+    expect(res.graph.scenes[1].body).toBe('Second slide subtitle');
     expect(res.graph.scenes[1].metricValue).toBeUndefined();
     expect(res.graph.scenes[2].headline).toBe('');
     expect(res.graph.scenes[2].body).toBe('');
     expect(res.graph.scenes[3].headline).toBe('Reach out anytime');
+    expect(res.graph.scenes[3].body).toBe('Direct team reply');
     expect(res.graph.scenes[3].ctaLabel).toBeUndefined();
   });
 });

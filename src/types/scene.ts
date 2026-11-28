@@ -125,6 +125,13 @@ export const ScenePatchSchema = z.object({
 
 export type ScenePatch = z.infer<typeof ScenePatchSchema>;
 
+export interface SlideDraft {
+  title: string;
+  subtitle: string;
+}
+
+export type SlideDrafts = [SlideDraft, SlideDraft, SlideDraft, SlideDraft];
+
 export interface TelemetryEvent {
   id: string;
   step: 'redact' | 'choreograph' | 'micro-edit';

@@ -1,28 +1,37 @@
 import { ShieldCheck, Film, Lock, Eye, EyeOff } from 'lucide-react';
-import type { RedactionResult, VaultEntry } from '../types/scene';
+import type { RedactionResult, SlideDrafts, VaultEntry } from '../types/scene';
 
-export const SAMPLE_SLIDE_NOTES: [string, string, string, string] = [
-  'Project Helios hits Q4 2026 launch',
-  '$2.4M ARR with 18,400 active teams',
-  '42% MoM growth across Acme Corp rollout',
-  'Contact founders@helios-internal.io',
+export const EMPTY_SLIDE_DRAFTS: SlideDrafts = [
+  { title: '', subtitle: '' },
+  { title: '', subtitle: '' },
+  { title: '', subtitle: '' },
+  { title: '', subtitle: '' },
 ];
 
-export const SAMPLE_CONFIDENTIAL_MEMO = SAMPLE_SLIDE_NOTES.join('. ');
+export const SAMPLE_SLIDE_NOTES: SlideDrafts = [
+  { title: 'Project Helios', subtitle: 'Q4 2026 launch across enterprise teams' },
+  { title: '$2.4M ARR', subtitle: '18,400 active teams onboarded' },
+  { title: '42% MoM growth', subtitle: 'Rollout expanding across Acme Corp' },
+  { title: 'Executive briefing', subtitle: 'Contact founders@helios-internal.io' },
+];
+
+export const SAMPLE_CONFIDENTIAL_MEMO = SAMPLE_SLIDE_NOTES.map(
+  (s) => `${s.title} — ${s.subtitle}`
+).join('. ');
 
 const SLIDE_META = [
-  { label: 'Slide 1 · Hook', placeholder: 'Opening statement or title for slide 1' },
-  { label: 'Slide 2 · Metric', placeholder: 'Key number, stat, or update for slide 2' },
-  { label: 'Slide 3 · Card', placeholder: 'Context or detail note for slide 3' },
-  { label: 'Slide 4 · CTA', placeholder: 'Closing action or contact for slide 4' },
+  { label: 'Slide 1 · Hook', titlePh: 'Slide 1 title', subPh: 'Slide 1 subtitle' },
+  { label: 'Slide 2 · Metric', titlePh: 'Slide 2 title or key stat', subPh: 'Slide 2 subtitle' },
+  { label: 'Slide 3 · Card', titlePh: 'Slide 3 title', subPh: 'Slide 3 subtitle' },
+  { label: 'Slide 4 · CTA', titlePh: 'Slide 4 title', subPh: 'Slide 4 subtitle or contact' },
 ] as const;
 
 interface PrivacyPanelProps {
-  slideTexts: [string, string, string, string];
-  onSlideTextChange: (index: 0 | 1 | 2 | 3, text: string) => void;
-  onReplaceSlides: (slides: [string, string, string, string]) => void;
+  slideDrafts: SlideDrafts;
+  onSlideFieldChange: (index: 0 | 1 | 2 | 3, field: 'title' | 'subtitle', value: string) => void;
+  onReplaceSlides: (slides: SlideDrafts) => void;
   redaction: RedactionResult | null;
-  anonymizedSlides?: [string, string, string, string];
+  anonymizedSlides?: SlideDrafts;
   nanoStatus: 'available' | 'downloadable' | 'downloading' | 'unavailable';
   isRedacting: boolean;
   isGenerating: boolean;
@@ -33,8 +42,8 @@ interface PrivacyPanelProps {
 }
 
 export function PrivacyPanel({
-  slideTexts,
-  onSlideTextChange,
+  slideDrafts,
+  onSlideFieldChange,
   onReplaceSlides,
   redaction,
   anonymizedSlides,
@@ -46,8 +55,8 @@ export function PrivacyPanel({
   onToggleEntry,
   onGenerate,
 }: PrivacyPanelProps) {
-  const combinedRaw = slideTexts.join('\n');
-  const hasAnyText = slideTexts.some((s) => s.trim().length > 0);
+  const combinedRaw = slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n');
+  const hasAnyText = slideDrafts.some((s) => s.title.trim().length > 0 || s.subtitle.trim().length > 0);
   const isRedactionFresh = redaction !== null && redaction.rawText === combinedRaw;
 
   return (
@@ -65,13 +74,20 @@ export function PrivacyPanel({
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <span className="text-xs text-[var(--vf-secondary)]">
-            Slide notes (stays on device)
+            Slide copy (stays on device)
           </span>
           <div className="flex items-center gap-3">
             {hasAnyText && (
               <button
                 type="button"
-                onClick={() => onReplaceSlides(['', '', '', ''])}
+                onClick={() =>
+                  onReplaceSlides([
+                    { title: '', subtitle: '' },
+                    { title: '', subtitle: '' },
+                    { title: '', subtitle: '' },
+                    { title: '', subtitle: '' },
+                  ])
+                }
                 disabled={isBusy}
                 className="text-xs text-[var(--vf-muted)] hover:text-[var(--vf-text)] disabled:opacity-50"
               >
@@ -80,7 +96,14 @@ export function PrivacyPanel({
             )}
             <button
               type="button"
-              onClick={() => onReplaceSlides([...SAMPLE_SLIDE_NOTES] as [string, string, string, string])}
+              onClick={() =>
+                onReplaceSlides([
+                  { ...SAMPLE_SLIDE_NOTES[0] },
+                  { ...SAMPLE_SLIDE_NOTES[1] },
+                  { ...SAMPLE_SLIDE_NOTES[2] },
+                  { ...SAMPLE_SLIDE_NOTES[3] },
+                ])
+              }
               disabled={isBusy}
               className="text-xs font-medium text-[var(--vf-accent)] hover:underline disabled:opacity-50"
             >
@@ -89,30 +112,50 @@ export function PrivacyPanel({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-3">
           {SLIDE_META.map((meta, i) => {
             const idx = i as 0 | 1 | 2 | 3;
-            const fieldId = `slide-note-${idx + 1}`;
+            const titleId = `slide-title-${idx + 1}`;
+            const subId = `slide-sub-${idx + 1}`;
             return (
-              <div key={fieldId} className="flex flex-col gap-1">
-                <label
-                  htmlFor={fieldId}
-                  className="font-mono text-[11px] text-[var(--vf-muted)]"
-                >
+              <fieldset
+                key={titleId}
+                className="flex flex-col gap-1.5 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)]/40 p-2.5"
+              >
+                <legend className="px-1 font-mono text-[11px] text-[var(--vf-muted)]">
                   {meta.label}
+                </legend>
+                <label htmlFor={titleId} className="sr-only">
+                  {meta.label} title
+                </label>
+                <input
+                  id={titleId}
+                  name={`veilcut-slide-${idx + 1}-title`}
+                  type="text"
+                  autoComplete="off"
+                  maxLength={80}
+                  value={slideDrafts[idx].title}
+                  disabled={isBusy}
+                  onChange={(e) => onSlideFieldChange(idx, 'title', e.target.value)}
+                  placeholder={meta.titlePh}
+                  className="h-9 w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 text-sm font-medium text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+                />
+                <label htmlFor={subId} className="sr-only">
+                  {meta.label} subtitle
                 </label>
                 <textarea
-                  id={fieldId}
-                  name={`veilcut-slide-${idx + 1}`}
+                  id={subId}
+                  name={`veilcut-slide-${idx + 1}-subtitle`}
                   autoComplete="off"
                   rows={2}
-                  value={slideTexts[idx]}
+                  maxLength={140}
+                  value={slideDrafts[idx].subtitle}
                   disabled={isBusy}
-                  onChange={(e) => onSlideTextChange(idx, e.target.value)}
-                  placeholder={meta.placeholder}
-                  className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 py-2 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+                  onChange={(e) => onSlideFieldChange(idx, 'subtitle', e.target.value)}
+                  placeholder={meta.subPh}
+                  className="w-full rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 py-2 text-xs leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
                 />
-              </div>
+              </fieldset>
             );
           })}
         </div>
@@ -179,7 +222,11 @@ export function PrivacyPanel({
             <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[var(--vf-text)]">
               {anonymizedSlides
                 ? anonymizedSlides
-                    .map((s, idx) => `Slide ${idx + 1}: ${s.trim() || '(empty)'}`)
+                    .map((s, idx) => {
+                      const t = s.title.trim() || '(empty)';
+                      const sub = s.subtitle.trim() || '(empty)';
+                      return `Slide ${idx + 1}\n  Title: ${t}\n  Subtitle: ${sub}`;
+                    })
                     .join('\n')
                 : redaction.anonymizedText}
             </pre>

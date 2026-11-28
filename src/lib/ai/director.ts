@@ -7,6 +7,8 @@ import {
   type AspectRatio,
   type SceneGraph,
   type SceneNode,
+  type SlideDraft,
+  type SlideDrafts,
   type TokenMetadata,
 } from '../../types/scene';
 import { getAiClient, isCloudConfigured } from '../firebase';
@@ -117,8 +119,8 @@ export function validateCloudTokens(
   return parsed.success ? parsed.data : graph;
 }
 
-function buildSceneFromSlideText(
-  slideText: string,
+function buildSceneFromSlideDraft(
+  draft: SlideDraft,
   index: 0 | 1 | 2 | 3,
   metadata: TokenMetadata[]
 ): SceneNode {
@@ -134,13 +136,10 @@ function buildSceneFromSlideText(
   ];
   const spec = specs[index];
   const kicker = `Slide ${index + 1}`;
-  const rawLines = slideText
-    .split(/\r?\n/)
-    .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
-  const clean = rawLines.join(' ');
+  const cleanTitle = draft.title.replace(/\s+/g, ' ').trim();
+  const cleanSub = draft.subtitle.replace(/\s+/g, ' ').trim();
 
-  if (!clean) {
+  if (!cleanTitle && !cleanSub) {
     return {
       id: `scene-${index + 1}`,
       template: spec.template,
@@ -152,56 +151,38 @@ function buildSceneFromSlideText(
     };
   }
 
-  let headline = '';
-  let body = '';
-
-  if (rawLines.length >= 2) {
-    headline = safeTokenSlice(rawLines[0], 80);
-    body = safeTokenSlice(rawLines.slice(1).join(' '), 140);
-  } else if (clean.length <= 80) {
-    headline = safeTokenSlice(clean, 80);
-  } else {
-    const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
-    if (sentences.length >= 2 && sentences[0].length <= 80) {
-      headline = safeTokenSlice(sentences[0], 80);
-      body = safeTokenSlice(sentences.slice(1).join(' '), 140);
-    } else {
-      body = safeTokenSlice(clean, 140);
-    }
-  }
-
   const node: SceneNode = {
     id: `scene-${index + 1}`,
     template: spec.template,
     kicker,
-    headline,
-    body,
+    headline: safeTokenSlice(cleanTitle, 80),
+    body: safeTokenSlice(cleanSub, 140),
     durationSec: spec.durationSec,
     easing: spec.easing,
   };
 
   if (spec.template === 'metric') {
-    const tokenInSlide = clean.match(/\{\{(?:REVENUE|METRIC)_\d+\}\}/)?.[0];
+    const combined = `${cleanTitle} ${cleanSub}`.trim();
+    const tokenInSlide = combined.match(/\{\{(?:REVENUE|METRIC)_\d+\}\}/)?.[0];
     const figureInSlide =
-      tokenInSlide ?? clean.match(/(?:[$€£¥]\s?\d+(?:[.,]\d+)?(?:\s?[KMBTkmbt])?|\b\d+(?:[.,]\d+)?%|\b\d{1,3}(?:,\d{3})+\+?)/)?.[0];
+      tokenInSlide ??
+      combined.match(
+        /(?:[$€£¥]\s?\d+(?:[.,]\d+)?(?:\s?[KMBTkmbt])?|\b\d+(?:[.,]\d+)?%|\b\d{1,3}(?:,\d{3})+\+?)/
+      )?.[0];
     if (figureInSlide) {
       node.metricValue = safeTokenSlice(figureInSlide, 32);
-      const remainder = clean.replace(figureInSlide, '').replace(/^[\s\-:·,]+|[\s\-:·,]+$/g, '').replace(/\s{2,}/g, ' ').trim();
-      if (remainder && rawLines.length === 1) {
-        node.headline = safeTokenSlice(remainder, 80);
-        node.body = '';
+      if (cleanTitle === figureInSlide) {
+        node.headline = '';
       }
     }
   }
 
   if (spec.template === 'cta') {
-    const contactInSlide = clean.match(/\{\{(?:URL|EMAIL)_\d+\}\}/)?.[0];
+    const combined = `${cleanTitle} ${cleanSub}`.trim();
+    const contactInSlide = combined.match(/\{\{(?:URL|EMAIL)_\d+\}\}/)?.[0];
     if (contactInSlide) {
       const isUrl = metadata.some((m) => m.token === contactInSlide && m.category === 'URL');
       node.ctaLabel = isUrl ? 'Open Link' : safeTokenSlice(contactInSlide, 28);
-    } else if (rawLines.length >= 2 && rawLines[rawLines.length - 1].length <= 28) {
-      node.ctaLabel = safeTokenSlice(rawLines[rawLines.length - 1], 28);
-      node.body = rawLines.length > 2 ? safeTokenSlice(rawLines.slice(1, -1).join(' '), 140) : '';
     }
   }
 
@@ -212,20 +193,23 @@ export function buildFallbackStoryboard(
   anonymizedText: string,
   metadata: TokenMetadata[],
   aspectRatio: AspectRatio,
-  anonymizedSlides?: [string, string, string, string]
+  anonymizedSlides?: SlideDrafts
 ): SceneGraph {
   if (anonymizedSlides) {
-    const firstNonEmpty = anonymizedSlides.find((s) => s.trim()) ?? 'VeilCut Briefing';
+    const firstNonEmpty =
+      anonymizedSlides.find((s) => s.title.trim())?.title ??
+      anonymizedSlides.find((s) => s.subtitle.trim())?.subtitle ??
+      'VeilCut Briefing';
     return {
       version: 1,
       title: safeTokenSlice(firstNonEmpty, 80) || 'VeilCut Briefing',
       palette: 'obsidian-cyan',
       aspectRatio,
       scenes: [
-        buildSceneFromSlideText(anonymizedSlides[0], 0, metadata),
-        buildSceneFromSlideText(anonymizedSlides[1], 1, metadata),
-        buildSceneFromSlideText(anonymizedSlides[2], 2, metadata),
-        buildSceneFromSlideText(anonymizedSlides[3], 3, metadata),
+        buildSceneFromSlideDraft(anonymizedSlides[0], 0, metadata),
+        buildSceneFromSlideDraft(anonymizedSlides[1], 1, metadata),
+        buildSceneFromSlideDraft(anonymizedSlides[2], 2, metadata),
+        buildSceneFromSlideDraft(anonymizedSlides[3], 3, metadata),
       ],
     };
   }
@@ -313,7 +297,7 @@ export interface ChoreographResult {
 
 export async function choreographVideo(params: {
   anonymizedText: string;
-  anonymizedSlides?: [string, string, string, string];
+  anonymizedSlides?: SlideDrafts;
   metadata: TokenMetadata[];
   aspectRatio: AspectRatio;
   offlineMode: boolean;
@@ -321,7 +305,9 @@ export async function choreographVideo(params: {
   const { anonymizedText, anonymizedSlides, metadata, aspectRatio, offlineMode } = params;
   const start = performance.now();
   const tokenSig = metadata.map((m) => m.token).join(',');
-  const slideSig = anonymizedSlides ? anonymizedSlides.join('||') : '';
+  const slideSig = anonymizedSlides
+    ? anonymizedSlides.map((s) => `${s.title}\u0000${s.subtitle}`).join('||')
+    : '';
   const cacheKey = fnv1aHex(`${anonymizedText}::${slideSig}::${tokenSig}::${aspectRatio}::${offlineMode}`);
 
   const cached = storyboardCache.get(cacheKey);
@@ -359,12 +345,12 @@ export async function choreographVideo(params: {
 
     const slidePromptBlock = anonymizedSlides
       ? [
-          '- Map Slide 1..4 strictly to scenes[0]..scenes[3] using ONLY the wording and {{...}} tokens provided for that slide.',
-          '- NEVER invent extra company names, metrics, or filler text; leave headline or body empty ("") for any empty slide.',
-          `Slide 1 (hook): ${anonymizedSlides[0] || '(empty)'}`,
-          `Slide 2 (metric): ${anonymizedSlides[1] || '(empty)'}`,
-          `Slide 3 (card): ${anonymizedSlides[2] || '(empty)'}`,
-          `Slide 4 (cta): ${anonymizedSlides[3] || '(empty)'}`,
+          '- Map Slide 1..4 strictly to scenes[0]..scenes[3] in order: put Slide title into headline and Slide subtitle into body.',
+          '- Use ONLY wording and {{...}} tokens from that slide; NEVER invent extra company names, metrics, or filler text; leave empty fields as "".',
+          `Slide 1 (hook): title="${anonymizedSlides[0].title || ''}" | subtitle="${anonymizedSlides[0].subtitle || ''}"`,
+          `Slide 2 (metric): title="${anonymizedSlides[1].title || ''}" | subtitle="${anonymizedSlides[1].subtitle || ''}"`,
+          `Slide 3 (card): title="${anonymizedSlides[2].title || ''}" | subtitle="${anonymizedSlides[2].subtitle || ''}"`,
+          `Slide 4 (cta): title="${anonymizedSlides[3].title || ''}" | subtitle="${anonymizedSlides[3].subtitle || ''}"`,
         ]
       : [`Anonymized brief: ${anonymizedText}`];
 

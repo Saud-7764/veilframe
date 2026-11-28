@@ -19,6 +19,7 @@ import type {
   AspectRatio,
   RedactionResult,
   SceneGraph,
+  SlideDrafts,
   TelemetryEvent,
 } from './types/scene';
 
@@ -82,7 +83,12 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function App() {
-  const [slideTexts, setSlideTexts] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [slideDrafts, setSlideDrafts] = useState<SlideDrafts>([
+    { title: '', subtitle: '' },
+    { title: '', subtitle: '' },
+    { title: '', subtitle: '' },
+    { title: '', subtitle: '' },
+  ]);
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
   const [cloudGraph, setCloudGraph] = useState<SceneGraph>(INITIAL_GRAPH);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
@@ -103,26 +109,32 @@ export function App() {
 
   const abortRef = useRef<AbortController | null>(null);
   const isBusy = isRedacting || isGenerating || isEditing || isExporting;
-  const rawText = useMemo(() => slideTexts.join('\n'), [slideTexts]);
+  const rawText = useMemo(
+    () => slideDrafts.map((s) => `${s.title}\n${s.subtitle}`).join('\n'),
+    [slideDrafts]
+  );
 
   useEffect(() => {
     detectNanoAvailability().then(setNanoStatus);
   }, []);
 
-  const anonymizedSlides = useMemo<
-    [string, string, string, string] | undefined
-  >(() => {
+  const anonymizedSlides = useMemo<SlideDrafts | undefined>(() => {
     if (!redaction || redaction.rawText !== rawText) return undefined;
-    return slideTexts.map(
-      (s) =>
-        rebuildRedactionFromEntries(
-          s,
-          redaction.entries,
-          redaction.inferenceSource,
-          redaction.latencyMs
-        ).anonymizedText
-    ) as [string, string, string, string];
-  }, [slideTexts, redaction, rawText]);
+    return slideDrafts.map((s) => ({
+      title: rebuildRedactionFromEntries(
+        s.title,
+        redaction.entries,
+        redaction.inferenceSource,
+        redaction.latencyMs
+      ).anonymizedText,
+      subtitle: rebuildRedactionFromEntries(
+        s.subtitle,
+        redaction.entries,
+        redaction.inferenceSource,
+        redaction.latencyMs
+      ).anonymizedText,
+    })) as SlideDrafts;
+  }, [slideDrafts, redaction, rawText]);
 
   const displayGraph = useMemo<SceneGraph>(() => {
     const withAspect = { ...cloudGraph, aspectRatio };
@@ -142,18 +154,23 @@ export function App() {
     ]);
   };
 
-  const applySlideTexts = (nextSlides: [string, string, string, string]) => {
-    setSlideTexts(nextSlides);
-    const nextRaw = nextSlides.join('\n');
+  const applySlideDrafts = (nextSlides: SlideDrafts) => {
+    setSlideDrafts(nextSlides);
+    const nextRaw = nextSlides.map((s) => `${s.title}\n${s.subtitle}`).join('\n');
     if (redaction && redaction.rawText !== nextRaw) {
       setRedaction(null);
     }
   };
 
-  const handleSlideTextChange = (index: 0 | 1 | 2 | 3, nextText: string) => {
-    const nextSlides = [...slideTexts] as [string, string, string, string];
-    nextSlides[index] = nextText;
-    applySlideTexts(nextSlides);
+  const handleSlideFieldChange = (
+    index: 0 | 1 | 2 | 3,
+    field: 'title' | 'subtitle',
+    value: string
+  ) => {
+    const nextSlides = slideDrafts.map((s, i) =>
+      i === index ? { ...s, [field]: value } : s
+    ) as SlideDrafts;
+    applySlideDrafts(nextSlides);
   };
 
   const handleRedact = async () => {
@@ -337,9 +354,9 @@ export function App() {
       <main className="mx-auto w-full max-w-[1440px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
         <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col gap-5">
           <PrivacyPanel
-            slideTexts={slideTexts}
-            onSlideTextChange={handleSlideTextChange}
-            onReplaceSlides={applySlideTexts}
+            slideDrafts={slideDrafts}
+            onSlideFieldChange={handleSlideFieldChange}
+            onReplaceSlides={applySlideDrafts}
             redaction={redaction}
             anonymizedSlides={anonymizedSlides}
             nanoStatus={nanoStatus}
