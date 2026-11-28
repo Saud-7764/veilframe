@@ -51,4 +51,27 @@ describe('director token validation & offline fallback', () => {
     const fb = buildFallbackStoryboard(longAnon, metadata, '16:9');
     expect(fb.scenes[0].body).not.toMatch(/\{\{[^}]*$/);
   });
+
+  it('maps dedicated per-slide inputs 1:1 without inventing boilerplate', async () => {
+    const slides: [string, string, string, string] = [
+      'First slide text only',
+      'Plain update on second slide',
+      '',
+      'Reach out anytime',
+    ];
+    const res = await choreographVideo({
+      anonymizedText: slides.join('\n'),
+      anonymizedSlides: slides,
+      metadata: [],
+      aspectRatio: '16:9',
+      offlineMode: true,
+    });
+    expect(res.graph.scenes[0].headline).toBe('First slide text only');
+    expect(res.graph.scenes[1].headline).toBe('Plain update on second slide');
+    expect(res.graph.scenes[1].metricValue).toBeUndefined();
+    expect(res.graph.scenes[2].headline).toBe('');
+    expect(res.graph.scenes[2].body).toBe('');
+    expect(res.graph.scenes[3].headline).toBe('Reach out anytime');
+    expect(res.graph.scenes[3].ctaLabel).toBeUndefined();
+  });
 });

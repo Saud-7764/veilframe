@@ -82,7 +82,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function App() {
-  const [rawText, setRawText] = useState('');
+  const [slideTexts, setSlideTexts] = useState<[string, string, string, string]>(['', '', '', '']);
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
   const [cloudGraph, setCloudGraph] = useState<SceneGraph>(INITIAL_GRAPH);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
@@ -103,10 +103,26 @@ export function App() {
 
   const abortRef = useRef<AbortController | null>(null);
   const isBusy = isRedacting || isGenerating || isEditing || isExporting;
+  const rawText = useMemo(() => slideTexts.join('\n'), [slideTexts]);
 
   useEffect(() => {
     detectNanoAvailability().then(setNanoStatus);
   }, []);
+
+  const anonymizedSlides = useMemo<
+    [string, string, string, string] | undefined
+  >(() => {
+    if (!redaction || redaction.rawText !== rawText) return undefined;
+    return slideTexts.map(
+      (s) =>
+        rebuildRedactionFromEntries(
+          s,
+          redaction.entries,
+          redaction.inferenceSource,
+          redaction.latencyMs
+        ).anonymizedText
+    ) as [string, string, string, string];
+  }, [slideTexts, redaction, rawText]);
 
   const displayGraph = useMemo<SceneGraph>(() => {
     const withAspect = { ...cloudGraph, aspectRatio };
@@ -126,11 +142,18 @@ export function App() {
     ]);
   };
 
-  const handleRawTextChange = (nextText: string) => {
-    setRawText(nextText);
-    if (redaction && redaction.rawText !== nextText) {
+  const applySlideTexts = (nextSlides: [string, string, string, string]) => {
+    setSlideTexts(nextSlides);
+    const nextRaw = nextSlides.join('\n');
+    if (redaction && redaction.rawText !== nextRaw) {
       setRedaction(null);
     }
+  };
+
+  const handleSlideTextChange = (index: 0 | 1 | 2 | 3, nextText: string) => {
+    const nextSlides = [...slideTexts] as [string, string, string, string];
+    nextSlides[index] = nextText;
+    applySlideTexts(nextSlides);
   };
 
   const handleRedact = async () => {
@@ -175,6 +198,7 @@ export function App() {
     try {
       const res = await choreographVideo({
         anonymizedText: redaction.anonymizedText,
+        anonymizedSlides,
         metadata: redaction.metadata,
         aspectRatio,
         offlineMode,
@@ -313,9 +337,11 @@ export function App() {
       <main className="mx-auto w-full max-w-[1440px] flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6">
         <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col gap-5">
           <PrivacyPanel
-            rawText={rawText}
-            onRawTextChange={handleRawTextChange}
+            slideTexts={slideTexts}
+            onSlideTextChange={handleSlideTextChange}
+            onReplaceSlides={applySlideTexts}
             redaction={redaction}
+            anonymizedSlides={anonymizedSlides}
             nanoStatus={nanoStatus}
             isRedacting={isRedacting}
             isGenerating={isGenerating}

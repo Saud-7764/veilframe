@@ -1,13 +1,28 @@
 import { ShieldCheck, Film, Lock, Eye, EyeOff } from 'lucide-react';
 import type { RedactionResult, VaultEntry } from '../types/scene';
 
-export const SAMPLE_CONFIDENTIAL_MEMO =
-  'Project Helios hits $2.4M ARR in Q4 2026 with 18,400 active teams across Acme Corp and 42% MoM growth. Contact founders@helios-internal.io.';
+export const SAMPLE_SLIDE_NOTES: [string, string, string, string] = [
+  'Project Helios hits Q4 2026 launch',
+  '$2.4M ARR with 18,400 active teams',
+  '42% MoM growth across Acme Corp rollout',
+  'Contact founders@helios-internal.io',
+];
+
+export const SAMPLE_CONFIDENTIAL_MEMO = SAMPLE_SLIDE_NOTES.join('. ');
+
+const SLIDE_META = [
+  { label: 'Slide 1 · Hook', placeholder: 'Opening statement or title for slide 1' },
+  { label: 'Slide 2 · Metric', placeholder: 'Key number, stat, or update for slide 2' },
+  { label: 'Slide 3 · Card', placeholder: 'Context or detail note for slide 3' },
+  { label: 'Slide 4 · CTA', placeholder: 'Closing action or contact for slide 4' },
+] as const;
 
 interface PrivacyPanelProps {
-  rawText: string;
-  onRawTextChange: (text: string) => void;
+  slideTexts: [string, string, string, string];
+  onSlideTextChange: (index: 0 | 1 | 2 | 3, text: string) => void;
+  onReplaceSlides: (slides: [string, string, string, string]) => void;
   redaction: RedactionResult | null;
+  anonymizedSlides?: [string, string, string, string];
   nanoStatus: 'available' | 'downloadable' | 'downloading' | 'unavailable';
   isRedacting: boolean;
   isGenerating: boolean;
@@ -18,9 +33,11 @@ interface PrivacyPanelProps {
 }
 
 export function PrivacyPanel({
-  rawText,
-  onRawTextChange,
+  slideTexts,
+  onSlideTextChange,
+  onReplaceSlides,
   redaction,
+  anonymizedSlides,
   nanoStatus,
   isRedacting,
   isGenerating,
@@ -29,7 +46,9 @@ export function PrivacyPanel({
   onToggleEntry,
   onGenerate,
 }: PrivacyPanelProps) {
-  const isRedactionFresh = redaction !== null && redaction.rawText === rawText;
+  const combinedRaw = slideTexts.join('\n');
+  const hasAnyText = slideTexts.some((s) => s.trim().length > 0);
+  const isRedactionFresh = redaction !== null && redaction.rawText === combinedRaw;
 
   return (
     <section aria-label="Privacy guard and notes" className="vf-card flex flex-col gap-4 p-5">
@@ -43,16 +62,16 @@ export function PrivacyPanel({
         </span>
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <label htmlFor="raw-brief" className="text-xs text-[var(--vf-secondary)]">
-            Source notes (stays on device)
-          </label>
+          <span className="text-xs text-[var(--vf-secondary)]">
+            Slide notes (stays on device)
+          </span>
           <div className="flex items-center gap-3">
-            {rawText && (
+            {hasAnyText && (
               <button
                 type="button"
-                onClick={() => onRawTextChange('')}
+                onClick={() => onReplaceSlides(['', '', '', ''])}
                 disabled={isBusy}
                 className="text-xs text-[var(--vf-muted)] hover:text-[var(--vf-text)] disabled:opacity-50"
               >
@@ -61,7 +80,7 @@ export function PrivacyPanel({
             )}
             <button
               type="button"
-              onClick={() => onRawTextChange(SAMPLE_CONFIDENTIAL_MEMO)}
+              onClick={() => onReplaceSlides([...SAMPLE_SLIDE_NOTES] as [string, string, string, string])}
               disabled={isBusy}
               className="text-xs font-medium text-[var(--vf-accent)] hover:underline disabled:opacity-50"
             >
@@ -69,23 +88,40 @@ export function PrivacyPanel({
             </button>
           </div>
         </div>
-        <textarea
-          id="raw-brief"
-          name="veilcut-notes"
-          autoComplete="off"
-          rows={4}
-          value={rawText}
-          disabled={isBusy}
-          onChange={(e) => onRawTextChange(e.target.value)}
-          placeholder="Paste confidential notes, figures, or client names"
-          className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] p-3 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
-        />
+
+        <div className="flex flex-col gap-2.5">
+          {SLIDE_META.map((meta, i) => {
+            const idx = i as 0 | 1 | 2 | 3;
+            const fieldId = `slide-note-${idx + 1}`;
+            return (
+              <div key={fieldId} className="flex flex-col gap-1">
+                <label
+                  htmlFor={fieldId}
+                  className="font-mono text-[11px] text-[var(--vf-muted)]"
+                >
+                  {meta.label}
+                </label>
+                <textarea
+                  id={fieldId}
+                  name={`veilcut-slide-${idx + 1}`}
+                  autoComplete="off"
+                  rows={2}
+                  value={slideTexts[idx]}
+                  disabled={isBusy}
+                  onChange={(e) => onSlideTextChange(idx, e.target.value)}
+                  placeholder={meta.placeholder}
+                  className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] px-3 py-2 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <button
         type="button"
         onClick={onRedact}
-        disabled={!rawText.trim() || isBusy}
+        disabled={!hasAnyText || isBusy}
         className="vf-btn-primary inline-flex h-9 items-center justify-center gap-2 px-4 text-xs disabled:opacity-50"
       >
         <Lock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
@@ -141,7 +177,11 @@ export function PrivacyPanel({
               Outbound cloud payload (0 raw secret bytes)
             </summary>
             <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[var(--vf-text)]">
-              {redaction.anonymizedText}
+              {anonymizedSlides
+                ? anonymizedSlides
+                    .map((s, idx) => `Slide ${idx + 1}: ${s.trim() || '(empty)'}`)
+                    .join('\n')
+                : redaction.anonymizedText}
             </pre>
           </details>
 

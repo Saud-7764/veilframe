@@ -237,31 +237,29 @@ function drawSceneContent(
   );
   cursorY += Math.round(14 * scaleFactor);
 
-  // Metric template: large editorial figure + clean progress bar + metricLabel (no fake sparkline)
-  if (scene.template === 'metric') {
-    if (scene.metricValue) {
-      const animatedMetric = formatAnimatedMetric(scene.metricValue, state.metricProgress);
-      const metricFit = fitText(
-        ctx,
-        animatedMetric,
-        textMaxW,
-        1,
-        Math.round((isVertical ? 104 : 96) * scaleFactor),
-        Math.round(40 * scaleFactor),
-        '600'
-      );
-      ctx.fillStyle = palette.textPrimary;
-      cursorY = drawLinesStaggered(
-        ctx,
-        metricFit.lines,
-        anchorX,
-        cursorY,
-        Math.round(metricFit.fontSize * 1.08),
-        Math.max(0.2, state.chartProgress),
-        align,
-        state.opacity
-      );
-    }
+  // Metric template: large editorial figure + clean progress bar + metricLabel (only when metricValue is set)
+  if (scene.template === 'metric' && scene.metricValue) {
+    const animatedMetric = formatAnimatedMetric(scene.metricValue, state.metricProgress);
+    const metricFit = fitText(
+      ctx,
+      animatedMetric,
+      textMaxW,
+      1,
+      Math.round((isVertical ? 104 : 96) * scaleFactor),
+      Math.round(40 * scaleFactor),
+      '600'
+    );
+    ctx.fillStyle = palette.textPrimary;
+    cursorY = drawLinesStaggered(
+      ctx,
+      metricFit.lines,
+      anchorX,
+      cursorY,
+      Math.round(metricFit.fontSize * 1.08),
+      Math.max(0.2, state.chartProgress),
+      align,
+      state.opacity
+    );
 
     // Single crisp accent rule under metric
     const ruleW = Math.round(Math.min(260 * scaleFactor, textMaxW * 0.45));
@@ -308,28 +306,30 @@ function drawSceneContent(
   }
 
   // Headline (weight 500–600, calm size hierarchy)
-  const headStart = Math.round((scene.template === 'hook' ? 68 : 48) * scaleFactor);
-  const headFit = fitText(
-    ctx,
-    scene.headline,
-    textMaxW,
-    isVertical ? 4 : 3,
-    headStart,
-    Math.round(24 * scaleFactor),
-    '600'
-  );
-  ctx.fillStyle = palette.textPrimary;
-  cursorY = drawLinesStaggered(
-    ctx,
-    headFit.lines,
-    anchorX,
-    cursorY,
-    Math.round(headFit.fontSize * 1.14),
-    state.headlineProgress,
-    align,
-    state.opacity
-  );
-  cursorY += Math.round(16 * scaleFactor);
+  if (scene.headline.trim()) {
+    const headStart = Math.round((scene.template === 'hook' ? 68 : 48) * scaleFactor);
+    const headFit = fitText(
+      ctx,
+      scene.headline,
+      textMaxW,
+      isVertical ? 4 : 3,
+      headStart,
+      Math.round(24 * scaleFactor),
+      '600'
+    );
+    ctx.fillStyle = palette.textPrimary;
+    cursorY = drawLinesStaggered(
+      ctx,
+      headFit.lines,
+      anchorX,
+      cursorY,
+      Math.round(headFit.fontSize * 1.14),
+      state.headlineProgress,
+      align,
+      state.opacity
+    );
+    cursorY += Math.round(16 * scaleFactor);
+  }
 
   // Body (clean, calm lines without karaoke underline spam)
   const bodyFit = fitText(
