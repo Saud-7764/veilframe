@@ -56,10 +56,11 @@ const sceneNodeFirebaseSchema = Schema.object({
     ctaLabel: Schema.string(),
     chartData: Schema.array({ items: Schema.number(), minItems: 3, maxItems: 6 }),
     bullets: Schema.array({ items: Schema.string(), maxItems: 3 }),
+    caption: Schema.string(),
     durationSec: Schema.number(),
     easing: Schema.enumString({ enum: [...EASING_IDS] }),
   },
-  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel', 'chartData', 'bullets'],
+  optionalProperties: ['metricValue', 'metricLabel', 'ctaLabel', 'chartData', 'bullets', 'caption'],
 });
 
 const sceneGraphFirebaseSchema = Schema.object({
@@ -114,6 +115,7 @@ function normalizeRawGraph(
       ctaLabel: s.ctaLabel !== undefined ? cleanStr(s.ctaLabel, 28) : undefined,
       chartData: rawChart && rawChart.length >= 3 ? rawChart : undefined,
       bullets: rawBullets && rawBullets.length > 0 ? rawBullets : undefined,
+      caption: s.caption !== undefined ? cleanStr(s.caption, 160) : undefined,
       durationSec: Math.min(8.0, Math.max(1.5, dur)),
     };
   });
@@ -262,6 +264,7 @@ export function buildFallbackStoryboard(
       kicker: 'EXECUTIVE BRIEF',
       headline: productTok,
       body: leadSentence,
+      caption: safeTokenSlice(`${productTok}: ${leadSentence}`, 160),
       durationSec: 3.0,
       easing: 'expo.out',
     },
@@ -274,6 +277,7 @@ export function buildFallbackStoryboard(
       metricLabel: `Tracked in ${dateOrSecond}`,
       chartData: [24, 39, 58, 77, 100],
       body: `Momentum validated with ${clientTok}.`,
+      caption: safeTokenSlice(`${metricTok} tracked in ${dateOrSecond} with ${clientTok}.`, 160),
       durationSec: 3.5,
       easing: 'power3.inOut',
     },
@@ -288,6 +292,7 @@ export function buildFallbackStoryboard(
         safeTokenSlice(`Key metric: ${metricTok}`, 56),
         safeTokenSlice(`Rollout window: ${dateOrSecond}`, 56),
       ].filter(Boolean),
+      caption: safeTokenSlice(detailSentence, 160),
       durationSec: 3.0,
       easing: 'power2.out',
     },
@@ -298,6 +303,7 @@ export function buildFallbackStoryboard(
       headline: `Connect with ${productTok}`,
       body: `Direct briefing channel: ${contactTok}`,
       ctaLabel: isUrlContact ? 'Open Briefing' : safeTokenSlice(contactTok, 28) || 'Request Access',
+      caption: safeTokenSlice(`Connect with ${productTok} via ${contactTok}.`, 160),
       durationSec: 2.5,
       easing: 'back.out(1.4)',
     },
@@ -378,7 +384,7 @@ export async function choreographVideo(params: {
           `Slide 4 (cta): title="${anonymizedSlides[3].title || ''}" | subtitle="${anonymizedSlides[3].subtitle || ''}"`,
         ]
       : [
-          '- Design dynamic motion-graphics scenes: include metricValue + metricLabel + a 5-number chartData trend (0..100) for scene 2 (metric), and up to 3 crisp bullets for scene 3 (card).',
+          '- Design dynamic motion-graphics scenes: include metricValue + metricLabel + a 5-number chartData trend (0..100) for scene 2 (metric), up to 3 crisp bullets for scene 3 (card), and a short spoken caption (<=140 chars) per scene.',
           `Anonymized brief: ${anonymizedText}`,
         ];
 

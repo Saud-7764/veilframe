@@ -228,6 +228,7 @@ export function rehydrateSceneGraph(graph: SceneGraph, entries: VaultEntry[]): S
       metricValue: rehydrateOpt(scene.metricValue),
       metricLabel: rehydrateOpt(scene.metricLabel),
       ctaLabel: rehydrateOpt(scene.ctaLabel),
+      caption: rehydrateOpt(scene.caption),
       bullets: scene.bullets?.map((b) => rehydrateText(b, entries)),
     })) as SceneGraph['scenes'],
   };

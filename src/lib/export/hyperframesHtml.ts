@@ -30,6 +30,10 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
         scene.template === 'card' && scene.bullets && scene.bullets.length > 0
           ? `<ul class="bullets">${scene.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`
           : '';
+      const captionHtml =
+        graph.captionsEnabled !== false && scene.caption
+          ? `<div class="caption">${escapeHtml(scene.caption)}</div>`
+          : '';
       const ctaHtml =
         scene.template === 'cta' && scene.ctaLabel
           ? `<div class="cta">${escapeHtml(scene.ctaLabel)}</div>`
@@ -44,6 +48,7 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
         ${bulletsHtml}
         ${ctaHtml}
       </div>
+      ${captionHtml}
     </section>`;
     })
     .join('\n');
@@ -112,6 +117,7 @@ export function buildHyperframesHtml(graph: SceneGraph): string {
     p { color: ${palette.textMuted}; font-size: clamp(14px, 2vw, 22px); max-width: 60ch; line-height: 1.4; }
     .bullets { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
     .bullets li { background: ${palette.bg}; border: 1px solid ${palette.gridStroke}; border-radius: 8px; padding: 10px 14px; font-size: 15px; color: ${palette.textPrimary}; }
+    .caption { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); background: ${palette.surface}; border: 1px solid ${palette.gridStroke}; border-radius: 10px; padding: 8px 16px; font-size: 14px; color: ${palette.textPrimary}; max-width: 78%; text-align: center; }
     .cta { padding: 12px 24px; border-radius: 12px; background: ${palette.accent}; color: ${palette.bg}; font-weight: 700; }
     #bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0%; background: ${palette.accent}; }
     .controls { display: flex; gap: 12px; align-items: center; font-size: 14px; }

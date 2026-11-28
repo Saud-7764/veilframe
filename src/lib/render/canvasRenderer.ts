@@ -662,6 +662,76 @@ function drawForegroundHud(
   ctx.fillRect(0, height - barH, Math.round(width * Math.min(1, Math.max(0, sceneRatio))), barH);
 }
 
+function drawCaptionsOverlay(
+  ctx: CanvasRenderingContext2D,
+  scene: SceneNode,
+  state: SceneRenderState,
+  palette: PaletteTokens,
+  width: number,
+  height: number
+) {
+  const text = scene.caption?.trim();
+  if (!text) return;
+
+  const isVertical = height > width;
+  const scaleFactor = isVertical ? width / 1080 : width / 1280;
+  const maxW = Math.round(width * 0.78);
+  const capFit = fitText(
+    ctx,
+    text,
+    maxW - Math.round(32 * scaleFactor),
+    2,
+    Math.round((isVertical ? 22 : 18) * scaleFactor),
+    Math.round(13 * scaleFactor),
+    '500'
+  );
+  if (capFit.lines.length === 0) return;
+
+  const lineH = Math.round(capFit.fontSize * 1.38);
+  const padX = Math.round(18 * scaleFactor);
+  const padY = Math.round(10 * scaleFactor);
+  ctx.font = `500 ${capFit.fontSize}px ${FONT_STACK}`;
+  const widest = Math.max(...capFit.lines.map((l) => ctx.measureText(l).width));
+  const boxW = Math.min(maxW, widest + padX * 2);
+  const boxH = capFit.lines.length * lineH + padY * 2;
+  const boxX = (width - boxW) / 2;
+  const boxY = Math.round(height * (isVertical ? 0.87 : 0.85)) - boxH / 2;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.15, Math.min(1, state.opacity * (0.4 + 0.6 * state.bodyProgress)));
+  ctx.fillStyle = palette.surface;
+  roundedRectPath(ctx, boxX, boxY, boxW, boxH, Math.round(10 * scaleFactor));
+  ctx.fill();
+  ctx.strokeStyle = palette.gridStroke;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const allWords = capFit.lines.join(' ').split(/\s+/).filter(Boolean);
+  const activeCount = Math.max(1, Math.ceil(allWords.length * Math.min(1, state.localProgress * 1.15)));
+  let wordIdx = 0;
+
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  capFit.lines.forEach((line, li) => {
+    const lineWords = line.split(/\s+/).filter(Boolean);
+    const lineW = ctx.measureText(line).width;
+    let cursorX = (width - lineW) / 2;
+    const drawY = boxY + padY + li * lineH;
+
+    lineWords.forEach((w, wi) => {
+      const tokenStr = wi < lineWords.length - 1 ? `${w} ` : w;
+      const isSpoken = wordIdx < activeCount;
+      ctx.fillStyle = isSpoken ? palette.textPrimary : palette.textMuted;
+      ctx.fillText(tokenStr, cursorX, drawY);
+      cursorX += ctx.measureText(tokenStr).width;
+      wordIdx += 1;
+    });
+  });
+
+  ctx.restore();
+}
+
 export function renderSceneAtTime(
   ctx: CanvasRenderingContext2D,
   graph: SceneGraph,
@@ -673,5 +743,8 @@ export function renderSceneAtTime(
   drawBackgroundLayer(ctx, palette, state, width, height);
   const scene = graph.scenes[state.sceneIndex] ?? graph.scenes[0];
   drawSceneContent(ctx, scene, state, palette, width, height);
+  if (graph.captionsEnabled !== false) {
+    drawCaptionsOverlay(ctx, scene, state, palette, width, height);
+  }
   drawForegroundHud(ctx, graph, state, palette, width, height);
 }

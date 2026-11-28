@@ -1,4 +1,5 @@
-import { ShieldCheck, Film, Lock, Eye, EyeOff } from 'lucide-react';
+import { useRef } from 'react';
+import { ShieldCheck, Film, Lock, Eye, EyeOff, Upload } from 'lucide-react';
 import type { InputMode, RedactionResult, SlideDrafts, VaultEntry } from '../types/scene';
 
 export const EMPTY_SLIDE_DRAFTS: SlideDrafts = [
@@ -17,6 +18,21 @@ export const SAMPLE_SLIDE_NOTES: SlideDrafts = [
 
 export const SAMPLE_CONFIDENTIAL_MEMO =
   'Project Helios hits $2.4M ARR in Q4 2026 with 18,400 active teams across Acme Corp and 42% MoM growth. Contact founders@helios-internal.io.';
+
+export const BRIEF_PRESETS = [
+  {
+    label: 'Board launch',
+    text: 'Project Helios hits $2.4M ARR in Q4 2026 with 18,400 active teams across Acme Corp and 42% MoM growth. Contact founders@helios-internal.io.',
+  },
+  {
+    label: 'Pipeline CSV',
+    text: 'Enterprise Q3 2026 close: Northstar Bank signed $850K ARR with 34% expansion and 12,500 seats deployed under Codename Aurora. Lead: vp-sales@aurora-ops.io.',
+  },
+  {
+    label: 'Security brief',
+    text: 'Codename Sentinel blocked 99.8% of unauthorized payloads for Globex LLC in Q1 2026 saving $420K annually. Escalate via secops@sentinel-internal.dev.',
+  },
+] as const;
 
 const SLIDE_META = [
   { label: 'Slide 1 · Hook', titlePh: 'Slide 1 title', subPh: 'Slide 1 subtitle' },
@@ -62,6 +78,7 @@ export function PrivacyPanel({
   onToggleEntry,
   onGenerate,
 }: PrivacyPanelProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeRaw =
     inputMode === 'brief'
       ? briefText
@@ -71,6 +88,18 @@ export function PrivacyPanel({
       ? briefText.trim().length > 0
       : slideDrafts.some((s) => s.title.trim().length > 0 || s.subtitle.trim().length > 0);
   const isRedactionFresh = redaction !== null && redaction.rawText === activeRaw;
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = (await file.text()).slice(0, 6000).trim();
+    if (!text) return;
+    if (inputMode !== 'brief') {
+      onInputModeChange('brief');
+    }
+    onBriefTextChange(text);
+  };
 
   const handleClear = () => {
     if (inputMode === 'brief') {
@@ -146,11 +175,30 @@ export function PrivacyPanel({
       </div>
 
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-[var(--vf-secondary)]">
             {inputMode === 'brief' ? 'Confidential notes (stays on device)' : 'Slide copy (stays on device)'}
           </span>
           <div className="flex items-center gap-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.md,.csv,.json"
+              onChange={handleImportFile}
+              className="hidden"
+              aria-label="Import local text or CSV file"
+            />
+            {inputMode === 'brief' && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isBusy}
+                className="inline-flex items-center gap-1 text-xs text-[var(--vf-secondary)] hover:text-[var(--vf-text)] disabled:opacity-50"
+              >
+                <Upload className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                Import file
+              </button>
+            )}
             {hasAnyText && (
               <button
                 type="button"
@@ -173,17 +221,33 @@ export function PrivacyPanel({
         </div>
 
         {inputMode === 'brief' ? (
-          <textarea
-            id="raw-brief"
-            name="veilcut-notes"
-            autoComplete="off"
-            rows={4}
-            value={briefText}
-            disabled={isBusy}
-            onChange={(e) => onBriefTextChange(e.target.value)}
-            placeholder="Paste confidential launch notes, metrics, clients, or emails — Cloud Gemini builds scenes, charts, and bullets without seeing secrets"
-            className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] p-3 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
-          />
+          <div className="flex flex-col gap-2">
+            <textarea
+              id="raw-brief"
+              name="veilcut-notes"
+              autoComplete="off"
+              rows={4}
+              value={briefText}
+              disabled={isBusy}
+              onChange={(e) => onBriefTextChange(e.target.value)}
+              placeholder="Paste confidential notes, CSV metrics, or import a file — Cloud Gemini builds scenes, charts, and narration without seeing secrets"
+              className="w-full rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)] p-3 text-sm leading-relaxed text-[var(--vf-text)] placeholder:text-[var(--vf-muted)] disabled:opacity-50"
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[var(--vf-muted)] mr-0.5">Presets:</span>
+              {BRIEF_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onBriefTextChange(preset.text)}
+                  className="rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-2 py-0.5 text-[11px] text-[var(--vf-secondary)] hover:text-[var(--vf-text)] disabled:opacity-50"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
             {SLIDE_META.map((meta, i) => {

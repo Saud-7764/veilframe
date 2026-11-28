@@ -90,6 +90,7 @@ export const SceneNodeSchema = z.object({
   ctaLabel: z.string().max(28).optional(),
   chartData: z.array(z.number().min(0).max(100)).min(3).max(6).optional(),
   bullets: z.array(z.string().max(56)).max(3).optional(),
+  caption: z.string().max(160).optional(),
   durationSec: z.number().min(1.5).max(8.0),
   easing: z.enum(EASING_IDS),
 });
@@ -101,6 +102,7 @@ export const SceneGraphSchema = z.object({
   title: z.string().min(1).max(80),
   palette: z.enum(PALETTE_IDS),
   aspectRatio: z.enum(ASPECT_RATIOS),
+  captionsEnabled: z.boolean().optional(),
   scenes: z.tuple([SceneNodeSchema, SceneNodeSchema, SceneNodeSchema, SceneNodeSchema]),
 });
 
@@ -125,6 +127,7 @@ export const ScenePatchSchema = z.object({
   ctaLabel: z.string().max(28).optional(),
   chartData: z.array(z.number().min(0).max(100)).min(3).max(6).optional(),
   bullets: z.array(z.string().max(56)).max(3).optional(),
+  caption: z.string().max(160).optional(),
 });
 
 export type ScenePatch = z.infer<typeof ScenePatchSchema>;

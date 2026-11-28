@@ -18,8 +18,10 @@ import {
 import type {
   AspectRatio,
   InputMode,
+  PaletteId,
   RedactionResult,
   SceneGraph,
+  SceneNode,
   SlideDrafts,
   TelemetryEvent,
 } from './types/scene';
@@ -29,6 +31,7 @@ const INITIAL_GRAPH: SceneGraph = {
   title: 'VeilCut Preview',
   palette: 'obsidian-cyan',
   aspectRatio: '16:9',
+  captionsEnabled: true,
   scenes: [
     {
       id: 'scene-1',
@@ -36,6 +39,7 @@ const INITIAL_GRAPH: SceneGraph = {
       kicker: 'PRIVATE MOTION STUDIO',
       headline: 'Confidential notes to MP4',
       body: 'Sensitive figures stay on device. Cloud sees only anonymized tokens.',
+      caption: 'Turn private launch briefs into studio MP4 without leaking sensitive data.',
       durationSec: 3.0,
       easing: 'expo.out',
     },
@@ -48,6 +52,7 @@ const INITIAL_GRAPH: SceneGraph = {
       metricLabel: 'Verified before Cloud call',
       chartData: [18, 35, 56, 80, 100],
       body: 'Indexed semantic placeholders protect revenue, clients, and dates.',
+      caption: 'Zero bytes of confidential revenue, client, or person entities leave your browser.',
       durationSec: 3.0,
       easing: 'power3.inOut',
     },
@@ -62,6 +67,7 @@ const INITIAL_GRAPH: SceneGraph = {
         'Cloud Gemini choreographs motion, charts, and bullets',
         'Browser rehydrates secrets locally into MP4 and HTML',
       ],
+      caption: 'Gemini Nano edits timelines locally at zero inference cost.',
       durationSec: 3.0,
       easing: 'power2.out',
     },
@@ -72,6 +78,7 @@ const INITIAL_GRAPH: SceneGraph = {
       headline: 'Ready to render in browser',
       body: 'Scan your notes, generate four scenes, and export an MP4 locally.',
       ctaLabel: 'Export MP4',
+      caption: 'Rehydrate secrets locally and export an H.264 MP4 or standalone HTML.',
       durationSec: 2.5,
       easing: 'back.out(1.4)',
     },
@@ -298,6 +305,26 @@ export function App() {
     }
   };
 
+  const handlePaletteChange = (palette: PaletteId) => {
+    setCloudGraph((prev) => ({ ...prev, palette }));
+  };
+
+  const handleToggleCaptions = () => {
+    setCloudGraph((prev) => ({
+      ...prev,
+      captionsEnabled: prev.captionsEnabled === false,
+    }));
+  };
+
+  const handleUpdateScene = (index: number, patch: Partial<SceneNode>) => {
+    setCloudGraph((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((scene, i) =>
+        i === index ? { ...scene, ...patch } : scene
+      ) as SceneGraph['scenes'],
+    }));
+  };
+
   const handleExportMp4 = async () => {
     const controller = new AbortController();
     abortRef.current = controller;
@@ -424,6 +451,9 @@ export function App() {
             privacyPreviewMode={privacyPreviewMode}
             onPrivacyPreviewModeChange={setPrivacyPreviewMode}
             hasVaultTokens={hasVaultTokens}
+            onPaletteChange={handlePaletteChange}
+            onToggleCaptions={handleToggleCaptions}
+            onUpdateScene={handleUpdateScene}
           />
           <ExportBar
             aspectRatio={aspectRatio}

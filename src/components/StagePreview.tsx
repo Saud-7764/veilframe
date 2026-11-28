@@ -1,6 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, Repeat, Volume2, VolumeX } from 'lucide-react';
-import { ASPECT_DIMENSIONS, type SceneGraph } from '../types/scene';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Repeat,
+  Volume2,
+  VolumeX,
+  Captions,
+  Mic,
+  Sliders,
+} from 'lucide-react';
+import {
+  ASPECT_DIMENSIONS,
+  PALETTE_IDS,
+  type PaletteId,
+  type SceneGraph,
+  type SceneNode,
+} from '../types/scene';
+import { PALETTES } from '../lib/render/palettes';
 import { synthesizeSceneAudio } from '../lib/export/audioSynth';
 import { renderSceneAtTime } from '../lib/render/canvasRenderer';
 import {
@@ -14,6 +31,9 @@ interface StagePreviewProps {
   privacyPreviewMode: 'local' | 'cloud';
   onPrivacyPreviewModeChange: (mode: 'local' | 'cloud') => void;
   hasVaultTokens: boolean;
+  onPaletteChange: (palette: PaletteId) => void;
+  onToggleCaptions: () => void;
+  onUpdateScene: (index: number, patch: Partial<SceneNode>) => void;
 }
 
 export function StagePreview({
@@ -21,6 +41,9 @@ export function StagePreview({
   privacyPreviewMode,
   onPrivacyPreviewModeChange,
   hasVaultTokens,
+  onPaletteChange,
+  onToggleCaptions,
+  onUpdateScene,
 }: StagePreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -35,9 +58,12 @@ export function StagePreview({
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [muted, setMuted] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [isVisible, setIsVisible] = useState(true);
+  const spokenSceneRef = useRef<number>(-1);
 
   const { width, height } = ASPECT_DIMENSIONS[graph.aspectRatio];
   const totalDuration = getTotalDuration(graph);
@@ -73,6 +99,31 @@ export function StagePreview({
     },
     [graph, width, height]
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!isPlaying || muted || !voiceEnabled) {
+      window.speechSynthesis.cancel();
+      spokenSceneRef.current = -1;
+      return;
+    }
+    if (spokenSceneRef.current === activeSceneIndex) return;
+    spokenSceneRef.current = activeSceneIndex;
+    const text = graph.scenes[activeSceneIndex]?.caption?.trim();
+    if (!text) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.06;
+    window.speechSynthesis.speak(utter);
+  }, [isPlaying, muted, voiceEnabled, activeSceneIndex, graph.scenes]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const stopAudio = useCallback(() => {
     if (audioSourceRef.current) {
@@ -370,6 +421,100 @@ export function StagePreview({
         />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--vf-border)] pt-3">
+        <div className="flex items-center gap-1.5" role="group" aria-label="Theme palette">
+          <span className="text-[11px] text-[var(--vf-muted)] mr-1">Theme</span>
+          {PALETTE_IDS.map((pid) => {
+            const pal = PALETTES[pid];
+            const active = graph.palette === pid;
+            return (
+              <button
+                key={pid}
+                type="button"
+                aria-pressed={active}
+                aria-label={pal.label}
+                title={pal.label}
+                onClick={() => onPaletteChange(pid)}
+                className={`inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] transition-colors ${
+                  active
+                    ? 'border-[var(--vf-accent)] bg-[var(--vf-raised)] font-medium text-[var(--vf-text)]'
+                    : 'border-[var(--vf-border)] text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full border border-white/20"
+                  style={{ backgroundColor: pal.accent }}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">{pal.label.split(' ')[0]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={showInspector}
+          onClick={() => setShowInspector((s) => !s)}
+          className="inline-flex h-6 items-center gap-1 rounded-md border border-[var(--vf-border)] bg-[var(--vf-raised)] px-2 text-[11px] text-[var(--vf-secondary)] hover:text-[var(--vf-text)]"
+        >
+          <Sliders className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+          Edit scene {activeSceneIndex + 1}
+        </button>
+      </div>
+
+      {showInspector && graph.scenes[activeSceneIndex] && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)]/40 p-3 text-xs">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--vf-muted)]">Headline</span>
+            <input
+              type="text"
+              maxLength={80}
+              value={graph.scenes[activeSceneIndex].headline}
+              onChange={(e) => onUpdateScene(activeSceneIndex, { headline: e.target.value })}
+              className="h-8 rounded border border-[var(--vf-border)] bg-[var(--vf-raised)] px-2.5 text-xs text-[var(--vf-text)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--vf-muted)]">
+              Duration ({graph.scenes[activeSceneIndex].durationSec.toFixed(1)}s)
+            </span>
+            <input
+              type="range"
+              min={1.5}
+              max={8}
+              step={0.5}
+              value={graph.scenes[activeSceneIndex].durationSec}
+              onChange={(e) =>
+                onUpdateScene(activeSceneIndex, { durationSec: Number(e.target.value) })
+              }
+              className="h-8 cursor-pointer"
+            />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-2">
+            <span className="text-[11px] text-[var(--vf-muted)]">Subtitle / body</span>
+            <input
+              type="text"
+              maxLength={140}
+              value={graph.scenes[activeSceneIndex].body}
+              onChange={(e) => onUpdateScene(activeSceneIndex, { body: e.target.value })}
+              className="h-8 rounded border border-[var(--vf-border)] bg-[var(--vf-raised)] px-2.5 text-xs text-[var(--vf-text)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-2">
+            <span className="text-[11px] text-[var(--vf-muted)]">Voiceover &amp; caption line</span>
+            <input
+              type="text"
+              maxLength={160}
+              value={graph.scenes[activeSceneIndex].caption ?? ''}
+              onChange={(e) => onUpdateScene(activeSceneIndex, { caption: e.target.value })}
+              placeholder="Spoken narration and timed caption text"
+              className="h-8 rounded border border-[var(--vf-border)] bg-[var(--vf-raised)] px-2.5 text-xs text-[var(--vf-text)]"
+            />
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           ref={toolbarRef}
@@ -423,6 +568,30 @@ export function StagePreview({
           >
             <Repeat className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
             <span>Loop</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={graph.captionsEnabled !== false}
+            aria-label="Toggle captions"
+            title="Toggle captions overlay"
+            onClick={onToggleCaptions}
+            className="vf-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs"
+          >
+            <Captions className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
+            <span>CC</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={voiceEnabled}
+            aria-label="Toggle browser voiceover"
+            title="Speak captions during preview"
+            onClick={() => setVoiceEnabled((v) => !v)}
+            className="vf-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs"
+          >
+            <Mic className="h-4 w-4 text-[var(--vf-secondary)]" strokeWidth={1.5} aria-hidden="true" />
+            <span>{voiceEnabled ? 'Voice on' : 'Voice'}</span>
           </button>
 
           <button

@@ -50,13 +50,14 @@ describe('redactLocally & vault', () => {
       palette: 'obsidian-cyan',
       aspectRatio: '16:9',
       scenes: [
-        { id: '1', template: 'hook', kicker: 'K', headline: revEntry.token, body: 'B', durationSec: 2, easing: 'expo.out' },
+        { id: '1', template: 'hook', kicker: 'K', headline: revEntry.token, body: 'B', caption: `Now at ${revEntry.token}`, durationSec: 2, easing: 'expo.out' },
         { id: '2', template: 'metric', kicker: 'K', headline: 'H', metricValue: revEntry.token, body: 'B', durationSec: 2, easing: 'expo.out' },
         { id: '3', template: 'card', kicker: 'K', headline: 'H', body: 'B', durationSec: 2, easing: 'expo.out' },
         { id: '4', template: 'cta', kicker: 'K', headline: 'H', body: 'B', durationSec: 2, easing: 'expo.out' },
       ],
     };
     const rehydrated = rehydrateSceneGraph(graph, res.entries);
+    expect(rehydrated.scenes[0].caption).toBe(`Now at ${revEntry.originalValue}`);
     expect(rehydrated.scenes[1].metricValue).toBe(revEntry.originalValue);
   });
 
