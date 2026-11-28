@@ -33,8 +33,13 @@ export function safeTokenSlice(text: string, maxLen: number): string {
   const lastClose = cut.lastIndexOf('}}');
   if (lastOpen > lastClose) {
     cut = cut.slice(0, lastOpen).trimEnd();
+  } else {
+    const lastSpace = cut.lastIndexOf(' ');
+    if (lastSpace > maxLen * 0.5 && !cut.endsWith('}}')) {
+      cut = cut.slice(0, lastSpace);
+    }
   }
-  return cut;
+  return cut.replace(/[,\s]+$/g, '');
 }
 
 const sceneNodeFirebaseSchema = Schema.object({
@@ -134,9 +139,9 @@ export function buildFallbackStoryboard(
     .split(/(?<=[.!?])\s+/)
     .filter(Boolean);
   const leadSentence =
-    safeTokenSlice(sentences[0] ?? anonymizedText, 120) || 'Confidential update compiled locally.';
+    safeTokenSlice(sentences[0] ?? anonymizedText, 140) || 'Confidential update compiled locally.';
   const detailSentence =
-    safeTokenSlice(sentences[1] ?? `Verified milestone across ${clientTok} and ${dateOrSecond}.`, 120) ||
+    safeTokenSlice(sentences[1] ?? `Verified milestone across ${clientTok} and ${dateOrSecond}.`, 140) ||
     `Verified milestone across ${clientTok}.`;
   const isUrlContact = metadata.some((m) => m.token === contactTok && m.category === 'URL');
 

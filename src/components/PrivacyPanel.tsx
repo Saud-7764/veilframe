@@ -71,6 +71,8 @@ export function PrivacyPanel({
         </div>
         <textarea
           id="raw-brief"
+          name="veilcut-notes"
+          autoComplete="off"
           rows={4}
           value={rawText}
           disabled={isBusy}
