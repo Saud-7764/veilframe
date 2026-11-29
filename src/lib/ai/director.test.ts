@@ -55,17 +55,17 @@ describe('director token validation & offline fallback', () => {
     expect(fb.scenes[0].body).not.toMatch(/\{\{[^}]*$/);
   });
 
-  it('maps dedicated per-slide title and subtitle inputs 1:1 without inventing boilerplate', async () => {
+  it('maps dedicated per-slide title, subtitle, and duration inputs 1:1 without inventing boilerplate', async () => {
     const slides = [
-      { title: 'First slide title', subtitle: 'First slide subtitle' },
-      { title: 'Plain stat title', subtitle: 'Second slide subtitle' },
-      { title: '', subtitle: '' },
-      { title: 'Reach out anytime', subtitle: 'Direct team reply' },
+      { title: 'First slide title', subtitle: 'First slide subtitle', durationSec: 2.0 },
+      { title: 'Plain stat title', subtitle: 'Second slide subtitle', durationSec: 5.5 },
+      { title: '', subtitle: '', durationSec: 4.0 },
+      { title: 'Reach out anytime', subtitle: 'Direct team reply', durationSec: 1.5 },
     ] as [
-      { title: string; subtitle: string },
-      { title: string; subtitle: string },
-      { title: string; subtitle: string },
-      { title: string; subtitle: string },
+      { title: string; subtitle: string; durationSec: number },
+      { title: string; subtitle: string; durationSec: number },
+      { title: string; subtitle: string; durationSec: number },
+      { title: string; subtitle: string; durationSec: number },
     ];
     const res = await choreographVideo({
       anonymizedText: slides.map((s) => `${s.title}\n${s.subtitle}`).join('\n'),
@@ -76,13 +76,17 @@ describe('director token validation & offline fallback', () => {
     });
     expect(res.graph.scenes[0].headline).toBe('First slide title');
     expect(res.graph.scenes[0].body).toBe('First slide subtitle');
+    expect(res.graph.scenes[0].durationSec).toBe(2.0);
     expect(res.graph.scenes[1].headline).toBe('Plain stat title');
     expect(res.graph.scenes[1].body).toBe('Second slide subtitle');
     expect(res.graph.scenes[1].metricValue).toBeUndefined();
+    expect(res.graph.scenes[1].durationSec).toBe(5.5);
     expect(res.graph.scenes[2].headline).toBe('');
     expect(res.graph.scenes[2].body).toBe('');
+    expect(res.graph.scenes[2].durationSec).toBe(4.0);
     expect(res.graph.scenes[3].headline).toBe('Reach out anytime');
     expect(res.graph.scenes[3].body).toBe('Direct team reply');
     expect(res.graph.scenes[3].ctaLabel).toBeUndefined();
+    expect(res.graph.scenes[3].durationSec).toBe(1.5);
   });
 });

@@ -1,19 +1,20 @@
 import { useRef } from 'react';
 import { ShieldCheck, Film, Lock, Eye, EyeOff, Upload } from 'lucide-react';
+import { clampDuration } from '../lib/ai/microDirector';
 import type { InputMode, RedactionResult, SlideDrafts, VaultEntry } from '../types/scene';
 
 export const EMPTY_SLIDE_DRAFTS: SlideDrafts = [
-  { title: '', subtitle: '' },
-  { title: '', subtitle: '' },
-  { title: '', subtitle: '' },
-  { title: '', subtitle: '' },
+  { title: '', subtitle: '', durationSec: 3.0 },
+  { title: '', subtitle: '', durationSec: 3.5 },
+  { title: '', subtitle: '', durationSec: 3.0 },
+  { title: '', subtitle: '', durationSec: 2.5 },
 ];
 
 export const SAMPLE_SLIDE_NOTES: SlideDrafts = [
-  { title: 'Project Helios', subtitle: 'Q4 2026 launch across enterprise teams' },
-  { title: '$2.4M ARR', subtitle: '18,400 active teams onboarded' },
-  { title: '42% MoM growth', subtitle: 'Rollout expanding across Acme Corp' },
-  { title: 'Executive briefing', subtitle: 'Contact founders@helios-internal.io' },
+  { title: 'Project Helios', subtitle: 'Q4 2026 launch across enterprise teams', durationSec: 3.0 },
+  { title: '$2.4M ARR', subtitle: '18,400 active teams onboarded', durationSec: 3.5 },
+  { title: '42% MoM growth', subtitle: 'Rollout expanding across Acme Corp', durationSec: 3.0 },
+  { title: 'Executive briefing', subtitle: 'Contact founders@helios-internal.io', durationSec: 2.5 },
 ];
 
 export const SAMPLE_CONFIDENTIAL_MEMO =
@@ -48,6 +49,7 @@ interface PrivacyPanelProps {
   onBriefTextChange: (text: string) => void;
   slideDrafts: SlideDrafts;
   onSlideFieldChange: (index: 0 | 1 | 2 | 3, field: 'title' | 'subtitle', value: string) => void;
+  onSlideDurationChange: (index: 0 | 1 | 2 | 3, durationSec: number) => void;
   onReplaceSlides: (slides: SlideDrafts) => void;
   redaction: RedactionResult | null;
   anonymizedSlides?: SlideDrafts;
@@ -67,6 +69,7 @@ export function PrivacyPanel({
   onBriefTextChange,
   slideDrafts,
   onSlideFieldChange,
+  onSlideDurationChange,
   onReplaceSlides,
   redaction,
   anonymizedSlides,
@@ -105,12 +108,7 @@ export function PrivacyPanel({
     if (inputMode === 'brief') {
       onBriefTextChange('');
     } else {
-      onReplaceSlides([
-        { title: '', subtitle: '' },
-        { title: '', subtitle: '' },
-        { title: '', subtitle: '' },
-        { title: '', subtitle: '' },
-      ]);
+      onReplaceSlides(EMPTY_SLIDE_DRAFTS.map((s) => ({ ...s })) as SlideDrafts);
     }
   };
 
@@ -259,9 +257,30 @@ export function PrivacyPanel({
                   key={titleId}
                   className="flex flex-col gap-1.5 rounded-lg border border-[var(--vf-border)] bg-[var(--vf-raised)]/40 p-2.5"
                 >
-                  <legend className="px-1 font-mono text-[11px] text-[var(--vf-muted)]">
-                    {meta.label}
-                  </legend>
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <legend className="font-mono text-[11px] text-[var(--vf-muted)]">
+                      {meta.label}
+                    </legend>
+                    <label className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--vf-muted)]">
+                      <span>Duration</span>
+                      <input
+                        type="number"
+                        min={1.5}
+                        max={8}
+                        step={0.5}
+                        disabled={isBusy}
+                        value={slideDrafts[idx].durationSec}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (Number.isFinite(val)) {
+                            onSlideDurationChange(idx, clampDuration(val));
+                          }
+                        }}
+                        className="h-6 w-12 rounded border border-[var(--vf-border)] bg-[var(--vf-raised)] px-1 text-center text-[11px] text-[var(--vf-text)] disabled:opacity-50"
+                      />
+                      <span>s</span>
+                    </label>
+                  </div>
                   <label htmlFor={titleId} className="sr-only">
                     {meta.label} title
                   </label>

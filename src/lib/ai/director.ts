@@ -154,6 +154,9 @@ function buildSceneFromSlideDraft(
     { template: 'cta', durationSec: 2.5, easing: 'back.out(1.4)' },
   ];
   const spec = specs[index];
+  const durationSec = Number.isFinite(draft.durationSec)
+    ? Math.min(8.0, Math.max(1.5, Number(draft.durationSec.toFixed(2))))
+    : spec.durationSec;
   const kicker = `Slide ${index + 1}`;
   const cleanTitle = draft.title.replace(/\s+/g, ' ').trim();
   const cleanSub = draft.subtitle.replace(/\s+/g, ' ').trim();
@@ -165,7 +168,7 @@ function buildSceneFromSlideDraft(
       kicker,
       headline: '',
       body: '',
-      durationSec: spec.durationSec,
+      durationSec,
       easing: spec.easing,
     };
   }
@@ -176,7 +179,7 @@ function buildSceneFromSlideDraft(
     kicker,
     headline: safeTokenSlice(cleanTitle, 80),
     body: safeTokenSlice(cleanSub, 140),
-    durationSec: spec.durationSec,
+    durationSec,
     easing: spec.easing,
   };
 
@@ -336,7 +339,7 @@ export async function choreographVideo(params: {
   const start = performance.now();
   const tokenSig = metadata.map((m) => m.token).join(',');
   const slideSig = anonymizedSlides
-    ? anonymizedSlides.map((s) => `${s.title}\u0000${s.subtitle}`).join('||')
+    ? anonymizedSlides.map((s) => `${s.title}\u0000${s.subtitle}\u0000${s.durationSec}`).join('||')
     : '';
   const cacheKey = fnv1aHex(`${anonymizedText}::${slideSig}::${tokenSig}::${aspectRatio}::${offlineMode}`);
 
@@ -375,13 +378,13 @@ export async function choreographVideo(params: {
 
     const slidePromptBlock = anonymizedSlides
       ? [
-          '- Map Slide 1..4 strictly to scenes[0]..scenes[3] in order: put Slide title into headline and Slide subtitle into body.',
+          '- Map Slide 1..4 strictly to scenes[0]..scenes[3] in order: put Slide title into headline, Slide subtitle into body, and keep each slide durationSec verbatim.',
           '- Use ONLY wording and {{...}} tokens from that slide; NEVER invent extra company names, metrics, or filler text; leave empty fields as "".',
           '- For scenes[1] (metric), provide metricValue and a 5-point rising chartData array [0..100] ONLY when Slide 2 includes a number/metric token.',
-          `Slide 1 (hook): title="${anonymizedSlides[0].title || ''}" | subtitle="${anonymizedSlides[0].subtitle || ''}"`,
-          `Slide 2 (metric): title="${anonymizedSlides[1].title || ''}" | subtitle="${anonymizedSlides[1].subtitle || ''}"`,
-          `Slide 3 (card): title="${anonymizedSlides[2].title || ''}" | subtitle="${anonymizedSlides[2].subtitle || ''}"`,
-          `Slide 4 (cta): title="${anonymizedSlides[3].title || ''}" | subtitle="${anonymizedSlides[3].subtitle || ''}"`,
+          `Slide 1 (hook, ${anonymizedSlides[0].durationSec}s): title="${anonymizedSlides[0].title || ''}" | subtitle="${anonymizedSlides[0].subtitle || ''}"`,
+          `Slide 2 (metric, ${anonymizedSlides[1].durationSec}s): title="${anonymizedSlides[1].title || ''}" | subtitle="${anonymizedSlides[1].subtitle || ''}"`,
+          `Slide 3 (card, ${anonymizedSlides[2].durationSec}s): title="${anonymizedSlides[2].title || ''}" | subtitle="${anonymizedSlides[2].subtitle || ''}"`,
+          `Slide 4 (cta, ${anonymizedSlides[3].durationSec}s): title="${anonymizedSlides[3].title || ''}" | subtitle="${anonymizedSlides[3].subtitle || ''}"`,
         ]
       : [
           '- Design dynamic motion-graphics scenes: include metricValue + metricLabel + a 5-number chartData trend (0..100) for scene 2 (metric), up to 3 crisp bullets for scene 3 (card), and a short spoken caption (<=140 chars) per scene.',
@@ -408,12 +411,22 @@ export async function choreographVideo(params: {
       throw new Error('Invalid SceneGraph schema from Cloud');
     }
 
+    const finalGraph: SceneGraph = anonymizedSlides
+      ? {
+          ...parsed.data,
+          scenes: parsed.data.scenes.map((scene, idx) => ({
+            ...scene,
+            durationSec: Math.min(8.0, Math.max(1.5, anonymizedSlides[idx].durationSec)),
+          })) as SceneGraph['scenes'],
+        }
+      : parsed.data;
+
     const source: 'IN_CLOUD' | 'ON_DEVICE' =
       result.response.inferenceSource === 'on_device' ? 'ON_DEVICE' : 'IN_CLOUD';
-    storyboardCache.set(cacheKey, { graph: parsed.data, inferenceSource: source });
+    storyboardCache.set(cacheKey, { graph: finalGraph, inferenceSource: source });
 
     return {
-      graph: parsed.data,
+      graph: finalGraph,
       inferenceSource: source,
       latencyMs: Math.round(performance.now() - start),
       cached: false,

@@ -101,10 +101,10 @@ export function App() {
   const [inputMode, setInputMode] = useState<InputMode>('brief');
   const [briefText, setBriefText] = useState('');
   const [slideDrafts, setSlideDrafts] = useState<SlideDrafts>([
-    { title: '', subtitle: '' },
-    { title: '', subtitle: '' },
-    { title: '', subtitle: '' },
-    { title: '', subtitle: '' },
+    { title: '', subtitle: '', durationSec: 3.0 },
+    { title: '', subtitle: '', durationSec: 3.5 },
+    { title: '', subtitle: '', durationSec: 3.0 },
+    { title: '', subtitle: '', durationSec: 2.5 },
   ]);
   const [privacyPreviewMode, setPrivacyPreviewMode] = useState<'local' | 'cloud'>('local');
   const [redaction, setRedaction] = useState<RedactionResult | null>(null);
@@ -171,6 +171,7 @@ export function App() {
         redaction.inferenceSource,
         redaction.latencyMs
       ).anonymizedText,
+      durationSec: s.durationSec,
     })) as SlideDrafts;
   }, [inputMode, slideDrafts, redaction, rawText]);
 
@@ -248,6 +249,19 @@ export function App() {
       i === index ? { ...s, [field]: value } : s
     ) as SlideDrafts;
     applySlideDrafts(nextSlides);
+  };
+
+  const handleSlideDurationChange = (index: 0 | 1 | 2 | 3, durationSec: number) => {
+    setSlideDrafts(
+      (prev) =>
+        prev.map((s, i) => (i === index ? { ...s, durationSec } : s)) as SlideDrafts
+    );
+    setCloudGraph((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((scene, i) =>
+        i === index ? { ...scene, durationSec } : scene
+      ) as SceneGraph['scenes'],
+    }));
   };
 
   const handleRedact = async () => {
@@ -362,6 +376,13 @@ export function App() {
         i === index ? { ...scene, ...patch } : scene
       ) as SceneGraph['scenes'],
     }));
+    if (patch.durationSec !== undefined) {
+      const nextDur = patch.durationSec;
+      setSlideDrafts(
+        (prev) =>
+          prev.map((s, i) => (i === index ? { ...s, durationSec: nextDur } : s)) as SlideDrafts
+      );
+    }
   };
 
   const handleExportMp4 = async () => {
@@ -465,6 +486,7 @@ export function App() {
             onBriefTextChange={handleBriefTextChange}
             slideDrafts={slideDrafts}
             onSlideFieldChange={handleSlideFieldChange}
+            onSlideDurationChange={handleSlideDurationChange}
             onReplaceSlides={applySlideDrafts}
             redaction={redaction}
             anonymizedSlides={anonymizedSlides}

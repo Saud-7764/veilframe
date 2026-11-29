@@ -141,6 +141,7 @@ export type TransportState = 'paused' | 'playing' | 'ended';
 export interface SlideDraft {
   title: string;
   subtitle: string;
+  durationSec: number;
 }
 
 export type SlideDrafts = [SlideDraft, SlideDraft, SlideDraft, SlideDraft];

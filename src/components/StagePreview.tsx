@@ -19,6 +19,7 @@ import {
   type TransportState,
 } from '../types/scene';
 import { PALETTES } from '../lib/render/palettes';
+import { clampDuration } from '../lib/ai/microDirector';
 import { synthesizeSceneAudio } from '../lib/export/audioSynth';
 import { renderSceneAtTime } from '../lib/render/canvasRenderer';
 import {
@@ -389,28 +390,69 @@ export function StagePreview({
         />
       </div>
 
-      <div className="grid grid-cols-4 gap-2" aria-label="Scene timeline">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Scene timeline">
         {sceneWindows.map((w) => {
           const scene = graph.scenes[w.index];
           const isActive = w.index === activeSceneIndex;
           return (
-            <button
+            <div
               key={scene.id}
-              type="button"
-              onClick={() => handleScrub(w.start)}
-              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+              className={`flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-xs transition-colors ${
                 isActive
-                  ? 'border-[var(--vf-accent)] bg-[var(--vf-raised)] font-medium text-[var(--vf-text)]'
+                  ? 'border-[var(--vf-accent)] bg-[var(--vf-raised)] text-[var(--vf-text)]'
                   : 'border-[var(--vf-border)] text-[var(--vf-muted)] hover:text-[var(--vf-text)]'
               }`}
             >
-              <span className="truncate w-full">
+              <button
+                type="button"
+                onClick={() => handleScrub(w.start)}
+                className="truncate text-left font-medium hover:underline"
+              >
                 {w.index + 1}. {scene.template}
-              </span>
-              <span className="font-mono text-[11px] tabular-nums opacity-80">
-                {scene.durationSec}s
-              </span>
-            </button>
+              </button>
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  aria-label={`Decrease slide ${w.index + 1} duration`}
+                  disabled={scene.durationSec <= 1.5}
+                  onClick={() =>
+                    onUpdateScene(w.index, { durationSec: clampDuration(scene.durationSec - 0.5) })
+                  }
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--vf-border)] bg-[var(--vf-surface)] font-mono text-xs disabled:opacity-40"
+                >
+                  −
+                </button>
+                <label className="inline-flex items-center gap-0.5 font-mono text-[11px] tabular-nums">
+                  <span className="sr-only">Slide {w.index + 1} duration seconds</span>
+                  <input
+                    type="number"
+                    min={1.5}
+                    max={8}
+                    step={0.5}
+                    value={scene.durationSec}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val)) {
+                        onUpdateScene(w.index, { durationSec: clampDuration(val) });
+                      }
+                    }}
+                    className="w-11 rounded border border-[var(--vf-border)] bg-[var(--vf-surface)] py-0.5 text-center font-mono text-[11px] text-[var(--vf-text)]"
+                  />
+                  <span>s</span>
+                </label>
+                <button
+                  type="button"
+                  aria-label={`Increase slide ${w.index + 1} duration`}
+                  disabled={scene.durationSec >= 8}
+                  onClick={() =>
+                    onUpdateScene(w.index, { durationSec: clampDuration(scene.durationSec + 0.5) })
+                  }
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--vf-border)] bg-[var(--vf-surface)] font-mono text-xs disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            </div>
           );
         })}
       </div>
